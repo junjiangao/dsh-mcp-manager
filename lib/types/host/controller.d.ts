@@ -71,6 +71,7 @@ export declare class McpManagerController {
     private workspaces;
     private buildSnapshot;
     private readTools;
+    private readToolSchemas;
     private disabledToolNames;
     private settings;
     private agents;

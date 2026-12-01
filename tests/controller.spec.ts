@@ -34,7 +34,7 @@ interface Harness {
   readonly guard: (execution: { readonly name: string }) => string | undefined
 }
 
-async function harness(options: { readonly disabledTools?: Record<string, string[]>; readonly projectRoot?: string } = {}): Promise<Harness> {
+async function harness(options: { readonly disabledTools?: Record<string, string[]>; readonly projectRoot?: string; readonly toolsMode?: 'schemas' | 'getAll' | 'unavailable' } = {}): Promise<Harness> {
   const profile = await profileDir()
   process.env.DSH_HOME = join(profile, '..', '..', 'home')
   const registered = new Map<string, () => void>()
@@ -57,12 +57,23 @@ async function harness(options: { readonly disabledTools?: Record<string, string
     writable: true,
     configure: () => () => {},
   }
+  const sampleTools = [
+    { name: 'mcp__demo__read', description: 'read', parameters: {} },
+    { name: 'mcp__other__x', description: 'other', parameters: {} },
+    { name: 'read_file', description: 'builtin', parameters: {} },
+  ]
   const tools = {
-    schemas: () => [
-      { name: 'mcp__demo__read', description: 'read', parameters: {} },
-      { name: 'mcp__other__x', description: 'other', parameters: {} },
-      { name: 'read_file', description: 'builtin', parameters: {} },
-    ],
+    ...options.toolsMode === 'getAll'
+      ? { getAll: () => sampleTools }
+      : options.toolsMode === 'unavailable'
+        ? {
+          getAll: () => {
+            const error = new Error('no root selected')
+            error.name = 'ToolRegistryUnavailableError'
+            throw error
+          },
+        }
+        : { schemas: () => sampleTools },
     guard: (fn: typeof guard) => { guard = fn; return () => {} },
     get: () => ({}),
     restrict: () => () => {},
@@ -177,6 +188,15 @@ describe('tools', () => {
     roots.push(root)
     const h = await harness({ projectRoot: root })
     expect((await snapshot(h)).workspaces).toEqual([{ id: '1', path: root, title: 'Project' }])
+  })
+
+  it('reads MCP tools via ctx.tools.getAll() on DSH 0.2.3-alpha.3 and degrades when root is unavailable', async () => {
+    const h = await harness({ toolsMode: 'getAll' })
+    const view = await snapshot(h)
+    expect(view.tools.map(tool => tool.name)).toEqual(['mcp__demo__read', 'mcp__other__x'])
+
+    const unavailable = await harness({ toolsMode: 'unavailable' })
+    expect((await snapshot(unavailable)).tools).toEqual([])
   })
 })
 

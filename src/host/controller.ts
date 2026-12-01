@@ -349,7 +349,7 @@ export class McpManagerController {
   private readTools(disabled: readonly string[], managedNames: readonly string[]): ManagedToolView[] {
     const names = [...new Set([...this.merged.servers.map(server => server.id), ...managedNames])]
       .sort((left, right) => right.length - left.length)
-    const schemas = this.ctx.tools.schemas() as unknown as readonly ToolSchemaLike[]
+    const schemas = this.readToolSchemas()
     return schemas
       .filter(schema => schema.name.startsWith('mcp__'))
       .map(schema => ({
@@ -359,6 +359,21 @@ export class McpManagerController {
         parameters: schema.parameters ?? {},
         enabled: !disabled.includes(schema.name),
       }))
+  }
+
+  private readToolSchemas(): readonly ToolSchemaLike[] {
+    const tools = this.ctx.tools as unknown as {
+      getAll?: () => readonly ToolSchemaLike[]
+      schemas?: () => readonly ToolSchemaLike[]
+    }
+    try {
+      if (typeof tools.getAll === 'function') return tools.getAll()
+      if (typeof tools.schemas === 'function') return tools.schemas()
+    } catch (error) {
+      if (error instanceof Error && error.name === 'ToolRegistryUnavailableError') return []
+      throw error
+    }
+    return []
   }
 
   private disabledToolNames(): string[] {
