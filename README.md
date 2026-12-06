@@ -5,9 +5,9 @@ MCP control panel for DeepSeek Harness. The plugin adds a **Settings → MCP** s
 - the official `mcp-manager` configuration entries (`ctx.mcpManager`), and
 - `mcp.json` files in the project, profile, and user scopes.
 
-The panel shows the live status the official manager reports, and can restart, probe, authorize, sign out, enable or disable a server, and switch individual MCP tools per agent.
+The panel shows the live status the official manager reports, embeds the official connector account for OAuth servers (connect, cancel, sign out, retry), and can restart, probe, enable or disable a server, and switch individual MCP tools per agent.
 
-Requires DSH `>=0.2.3-alpha.2 <0.3.0` (declared as `engines.dsh`).
+Requires DSH `>=0.2.3-alpha.2 <0.3.0` (declared as `engines.dsh`). The account surface, the per-agent tool registry, and the config-form revision fencing are used as the running Host provides them: on a 0.2.3 alpha older than `0.2.3-alpha.4` the panel still manages servers and says the account surface is unavailable instead of failing.
 
 ## Install
 
@@ -36,7 +36,7 @@ The plugin owns no MCP runtime of its own. It registers each effective `mcp.json
 
 Deviations from the official client surface, both documented in code:
 
-- **OAuth** has no browser remote in DSH 0.2.3, so the panel calls `startAuthorization`, `cancelAuthorization`, and `signOut` through a small Host RPC carrier mounted on Connection's `/api` channel.
+- **OAuth** is not implemented here: the Host registers each file server that carries an `oauth` policy with the official `ctx.mcpAccounts`, and the panel renders the official `connector.account` factory (`mcp:<server>`). Connect, cancel, sign-out, and retry all run through `connectorAccounts` and the official manager, so this plugin owns no authorization state. A profile that composes no `dsh-mcp-account` shows that the surface is unavailable instead.
 - **Per-tool disable** is stored in this plugin's own volatile entry config (`disabledTools`), enforced with a `tools.guard` and per-agent `tools.restrict`; it does not modify the official entry.
 
 ## File sources
@@ -88,6 +88,6 @@ pnpm preview                 # self-contained UI preview in preview/mcp-panel-pr
 ## Known limits
 
 - The panel cannot test a real MCP connection without the Host runtime; use **Probe** in a live profile.
-- OAuth authorization opens the browser URL the official manager returns; completing it still happens in the DSH browser flow.
+- OAuth is the official connector-account surface; the panel embeds it and never runs an authorization of its own.
 - A visual cross-client file (`.mcp.json`) is readable but never written.
 - Values inherited from an older entry-layer `Config.servers` are not migrated; move them to `mcp.json` or re-add them to the official entry.

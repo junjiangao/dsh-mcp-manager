@@ -30,12 +30,11 @@ export declare const MCP_MANAGER_ENDPOINT_PREFIX: "mcp-manager";
  * through `ctx.remote.mcpManager`, configuration of the official
  * `mcp-manager` entry goes through the shared settings form
  * (`ctx.configForms`), and the per-tool policy of this plugin goes through its
- * own entry form. The three authorization endpoints exist because the official
- * manager exposes `startAuthorization` / `cancelAuthorization` / `signOut` on
- * the Host only; they name a server the manager already lists and add no write
- * path of their own.
+ * own entry form. Authorization is not mirrored: the official
+ * `dsh-mcp-account` bundle runs it through the manager for the servers this
+ * plugin registers, and the panel only renders the official account surface.
  */
-export declare const MCP_MANAGER_ENDPOINTS: readonly ["snapshot", "upsertServer", "removeServer", "setServerEnabled", "authorize", "cancelAuthorization", "signOut"];
+export declare const MCP_MANAGER_ENDPOINTS: readonly ["snapshot", "upsertServer", "removeServer", "setServerEnabled"];
 /** The Loader entry id this plugin's Host half is mounted under, and its settings namespace. */
 export declare const MCP_MANAGER_NAMESPACE: "dsh-mcp-manager";
 /**
@@ -157,6 +156,8 @@ export interface ManagedToolView {
 }
 export interface Snapshot {
     readonly writable: boolean;
+    /** Whether this Host composes the official connector-account surface (`dsh-mcp-account`). */
+    readonly accounts: boolean;
     readonly servers: readonly ManagedServerView[];
     readonly tools: readonly ManagedToolView[];
     /** Every `mcp.json` source row. */
@@ -218,24 +219,6 @@ export interface RemoveServerRequest extends ScopeTarget {
 export interface SetServerEnabledRequest extends ScopeTarget {
     readonly id: string;
     readonly enabled: boolean;
-}
-export interface AuthorizeRequest {
-    readonly name: string;
-}
-export interface CancelAuthorizationRequest {
-    readonly name: string;
-    /** Identity the manager issued for the attempt being cancelled. */
-    readonly id: string;
-}
-export interface SignOutRequest {
-    readonly name: string;
-}
-/** Result of the authorization endpoints: the manager's attempt view, without any credential material. */
-export interface AuthorizationResult {
-    readonly id: string;
-    readonly phase: 'starting' | 'waiting-browser' | 'exchanging' | 'committing' | 'authorized' | 'cancelled' | 'failed';
-    readonly authorizationUrl?: string;
-    readonly lastError?: string;
 }
 export interface RpcError {
     readonly code: 'bad-request' | 'not-found' | 'not-writable' | 'validation' | 'conflict' | 'internal' | 'aborted';

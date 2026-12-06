@@ -14,7 +14,7 @@ import type { UpstreamFormFace } from '../src/client/entry-form.ts'
 const t = ((key: string, params?: Record<string, unknown>) => params === undefined ? key : `${key}:${Object.values(params).join(',')}`) as McpSectionProps['t']
 
 function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
-  return { writable: true, servers: [], tools: [], sources: [], workspaces: [], ...overrides }
+  return { writable: true, accounts: true, servers: [], tools: [], sources: [], workspaces: [], ...overrides }
 }
 
 function fileServer(overrides: Partial<Snapshot['servers'][number]> = {}): Snapshot['servers'][number] {
@@ -35,9 +35,6 @@ function api(snap: () => Promise<Snapshot>): ManagerClientApi {
     upsertServer: vi.fn(async () => snapshot()),
     removeServer: vi.fn(async () => snapshot()),
     setServerEnabled: vi.fn(async () => snapshot()),
-    authorize: vi.fn(async () => ({ id: 'a', phase: 'waiting-browser' as const })),
-    cancelAuthorization: vi.fn(async () => null),
-    signOut: vi.fn(async () => null),
   } as unknown as ManagerClientApi
 }
 
@@ -133,6 +130,38 @@ describe('MCP panel', () => {
     render(<McpSection store={store} t={t} />)
     await waitFor(() => expect(screen.getByText('empty.title')).toBeTruthy())
     expect(screen.getByText('empty.description')).toBeTruthy()
+  })
+
+  it('renders the official connector account section for an OAuth server', async () => {
+    const oauth = fileServer({
+      transport: 'streamable-http', url: 'https://x.test/mcp', command: '', args: [],
+      oauth: { credentialKey: 'mcp-client/demo', requestTimeoutMs: 1_000, authorizationTimeoutMs: 2_000 },
+    })
+    const client = api(async () => snapshot({ servers: [oauth] }))
+    const accountsUnavailable = fileServer({ id: 'plain', label: 'plain' })
+    const plain = api(async () => snapshot({ servers: [accountsUnavailable] }))
+    store = storeOf(plain, makeForms())
+    const renderFactorySlot = vi.fn((name: string, props: unknown) => <div data-official-account={JSON.stringify(props)} />)
+    render(<McpSection store={store} t={t} renderFactorySlot={renderFactorySlot as never} />)
+    await waitFor(() => expect(store?.state.getSnapshot().status).toBe('ready'))
+    expect(renderFactorySlot).not.toHaveBeenCalled()
+    cleanup()
+    store?.dispose()
+
+    store = storeOf(client, makeForms())
+    render(<McpSection store={store} t={t} renderFactorySlot={renderFactorySlot as never} />)
+    await waitFor(() => expect(store?.state.getSnapshot().status).toBe('ready'))
+    await waitFor(() => expect(screen.getByText('card.account')).toBeTruthy())
+    expect(renderFactorySlot).toHaveBeenCalledWith('connector.account', { account: 'mcp:demo', presentation: 'section' })
+  })
+
+  it('reports a Host without the official account surface', async () => {
+    const oauth = fileServer({
+      transport: 'streamable-http', url: 'https://x.test/mcp', command: '', args: [],
+      oauth: { credentialKey: 'mcp-client/demo', requestTimeoutMs: 1_000, authorizationTimeoutMs: 2_000 },
+    })
+    await renderReady(api(async () => snapshot({ servers: [oauth], accounts: false })))
+    expect(screen.getByText('card.accountsUnavailable')).toBeTruthy()
   })
 
   it('renders a file server with its status, source, and tool list', async () => {

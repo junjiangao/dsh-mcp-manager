@@ -5,9 +5,9 @@ DeepSeek Harness 的 MCP 控制面板。插件在**设置 → MCP** 增加一个
 - 官方 `mcp-manager` 配置条目（`ctx.mcpManager`）；
 - 项目、配置（profile）、用户三级 `mcp.json` 文件。
 
-页面显示官方管理器上报的实时状态，并支持重启、探测、发起授权、退出登录、启停服务，以及按 agent 开关单个 MCP 工具。
+页面显示官方管理器上报的实时状态，并支持重启、探测、启停服务，以及按 agent 开关单个 MCP 工具；授权区直接复用官方连接器账号组件。
 
-需要 DSH `>=0.2.3-alpha.2 <0.3.0`（由 `engines.dsh` 声明）。
+需要 DSH `>=0.2.3-alpha.2 <0.3.0`（由 `engines.dsh` 声明）。授权区、按 agent 的工具注册表和配置表单 revision 防护都按运行中 Host 实际提供的能力降级：低于 `0.2.3-alpha.4` 的 0.2.3 alpha 仍能管理服务，只是页面会提示授权区不可用，不会报错。
 
 ## 安装
 
@@ -36,7 +36,7 @@ dsh plugin --profile web add github:junjiangao/dsh-mcp-manager
 
 两处对官方客户端接口的扩展（代码内均有说明）：
 
-- **OAuth**：DSH 0.2.3 没有面向浏览器的授权 remote，页面通过挂在 Connection `/api` 通道上的 Host RPC 调用 `startAuthorization`、`cancelAuthorization`、`signOut`。
+- **OAuth**：插件不自建授权流程。Host 把带 `oauth` 策略的文件服务注册到官方 `ctx.mcpAccounts`，页面内嵌官方 `connector.account` 组件（键为 `mcp:<server>`），授权、取消、退出登录和重试全部走 `connectorAccounts` 与官方管理器。profile 未启用 `dsh-mcp-account` 时，页面提示该能力不可用。
 - **逐工具开关**：保存在本插件自己的 volatile 条目配置 `disabledTools` 中，由 `tools.guard` 与按 agent 的 `tools.restrict` 执行，不修改官方条目。
 
 ## 文件来源
@@ -88,6 +88,6 @@ pnpm preview                 # 生成 preview/mcp-panel-preview.html
 ## 已知限制
 
 - 没有 Host 运行时就无法测试真实 MCP 连接；请在实际 profile 中使用「探测」。
-- OAuth 只负责打开官方管理器返回的授权地址，完成授权仍在 DSH 的浏览器流程中。
+- 授权区是官方连接器账号组件的内嵌展示，插件自身不运行任何授权流程。
 - 跨客户端的可视化文件（`.mcp.json`）可读但永不写入。
 - 旧版条目层 `Config.servers` 中的数据不会自动迁移，请移入 `mcp.json` 或重新添加到官方条目。

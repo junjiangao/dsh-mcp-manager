@@ -17,6 +17,8 @@ export interface ServerEditorProps {
   readonly entryWritable: boolean
   readonly hasWorkspace: boolean
   readonly hasProjectSelection: boolean
+  /** Whether this Host already has a profile-scope `mcp.json`; a missing file is not created. */
+  readonly hasProfileFile: boolean
   readonly t: (key: McpLocaleKey, params?: Record<string, unknown>) => string
   readonly onClose: () => void
   readonly onSave: (draft: ServerDraft) => void
@@ -32,9 +34,9 @@ export function ServerEditor(props: ServerEditorProps) {
   const targetOptions = useMemo(() => ([
     { value: 'entry' as DraftTarget, label: t('editor.targetEntry'), disabled: !props.entryWritable, title: props.entryWritable ? undefined : t('editor.noEntryWrite') },
     { value: 'project' as DraftTarget, label: t('editor.targetProject'), disabled: !props.hasWorkspace || !props.hasProjectSelection, title: props.hasWorkspace ? undefined : t('editor.noWorkspace') },
-    { value: 'profile' as DraftTarget, label: t('editor.targetProfile') },
+    { value: 'profile' as DraftTarget, label: t('editor.targetProfile'), disabled: !props.hasProfileFile, title: props.hasProfileFile ? undefined : t('editor.noProfileFile') },
     { value: 'user' as DraftTarget, label: t('editor.targetUser') },
-  ]), [props.entryWritable, props.hasWorkspace, props.hasProjectSelection, t])
+  ]), [props.entryWritable, props.hasWorkspace, props.hasProjectSelection, props.hasProfileFile, t])
 
   const submit = (): void => {
     const found = validateDraft(draft)

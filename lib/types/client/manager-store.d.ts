@@ -17,7 +17,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager';
 import type { McpProbeResult } from '@deepseek-ai/dsh-mcp-client/types';
 import { type SnapshotStore } from '@deepseek-ai/dsh-client-store';
-import type { AuthorizationResult, McpScope, ServerPatch, Snapshot } from '../types.ts';
+import type { McpScope, ServerPatch, Snapshot } from '../types.ts';
 import type { ManagerClientApi } from './api.ts';
 import type { FormState, OwnFormFace, UpstreamFormFace } from './entry-form.ts';
 import type { EntryServer, ServerSummary, UpstreamConfig } from './summary.ts';
@@ -79,9 +79,6 @@ export interface ManagerStore {
         readonly ok: false;
         readonly message: string;
     }>;
-    authorize(name: string): Promise<AuthorizationResult | undefined>;
-    cancelAuthorization(name: string, id: string): Promise<boolean>;
-    signOut(name: string): Promise<boolean>;
     saveEntry(name: string, entry: EntryServer): Promise<boolean>;
     removeEntry(name: string): Promise<boolean>;
     setEntryEnabled(name: string, enabled: boolean): Promise<boolean>;

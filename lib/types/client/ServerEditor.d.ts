@@ -10,6 +10,8 @@ export interface ServerEditorProps {
     readonly entryWritable: boolean;
     readonly hasWorkspace: boolean;
     readonly hasProjectSelection: boolean;
+    /** Whether this Host already has a profile-scope `mcp.json`; a missing file is not created. */
+    readonly hasProfileFile: boolean;
     readonly t: (key: McpLocaleKey, params?: Record<string, unknown>) => string;
     readonly onClose: () => void;
     readonly onSave: (draft: ServerDraft) => void;

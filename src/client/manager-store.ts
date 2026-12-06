@@ -19,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager'
 import type { McpProbeResult } from '@deepseek-ai/dsh-mcp-client/types'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { AuthorizationResult, ManagedServerView, McpScope, ServerPatch, Snapshot } from '../types.ts'
+import type { ManagedServerView, McpScope, ServerPatch, Snapshot } from '../types.ts'
 import type { ManagerClientApi } from './api.ts'
 import type { FormState, OwnFormFace, UpstreamFormFace } from './entry-form.ts'
 import type { EntryServer, ServerSummary, UpstreamConfig } from './summary.ts'
@@ -107,9 +107,6 @@ export interface ManagerStore {
   setEnabled(row: ServerSummary, enabled: boolean): Promise<boolean>
   restart(name: string): Promise<boolean>
   probe(name: string): Promise<{ readonly ok: true; readonly result: McpProbeResult } | { readonly ok: false; readonly message: string }>
-  authorize(name: string): Promise<AuthorizationResult | undefined>
-  cancelAuthorization(name: string, id: string): Promise<boolean>
-  signOut(name: string): Promise<boolean>
   saveEntry(name: string, entry: EntryServer): Promise<boolean>
   removeEntry(name: string): Promise<boolean>
   setEntryEnabled(name: string, enabled: boolean): Promise<boolean>
@@ -339,28 +336,6 @@ export function createManagerStore(
         clearTimeout(timer)
       }
     },
-    authorize: async (name) => {
-      begin()
-      try {
-        const result = await api.authorize({ name })
-        patch((draft) => { draft.notice = { tone: 'success', text: t('notice.authorized') } })
-        requestRefresh()
-        return result
-      } catch (error) {
-        fail(error)
-        return undefined
-      } finally {
-        end()
-      }
-    },
-    cancelAuthorization: (name, id) => applyOperation(
-      async () => { await api.cancelAuthorization({ name, id }) },
-      t('notice.authorized'),
-    ),
-    signOut: name => applyOperation(
-      async () => { await api.signOut({ name }) },
-      t('notice.signedOut', { name }),
-    ),
     saveEntry: (name, entry) => applyOperation(
       async () => { if (!(await upstream.setServer(name, entry))) throw new Error(t('editor.conflict')) },
       t('notice.saved', { name }),

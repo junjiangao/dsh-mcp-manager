@@ -1,4 +1,5 @@
 /** One server row: identity, source, live status, actions, and the tool policy. */
+import type { ReactNode } from 'react';
 import type { McpLocaleKey } from './locales.ts';
 import type { ServerSummary } from './summary.ts';
 /** Everything the card may ask the page to do. */
@@ -11,8 +12,11 @@ export interface ServerCardProps {
     readonly onDelete: (row: ServerSummary) => void;
     readonly onRestart: (row: ServerSummary) => void;
     readonly onProbe: (row: ServerSummary) => void;
-    readonly onAuthorize: (row: ServerSummary) => void;
-    readonly onSignOut: (row: ServerSummary) => void;
+    /**
+     * The official `connector.account` factory bound to this row's server; it is
+     * undefined when the profile composes no official account surface.
+     */
+    readonly renderAccount?: (name: string, presentation: 'status' | 'section') => ReactNode;
     readonly onToolToggle: (row: ServerSummary, tool: string, enabled: boolean) => void;
     readonly onCopy: (row: ServerSummary) => void;
 }

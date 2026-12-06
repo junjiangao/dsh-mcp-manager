@@ -34,7 +34,7 @@ interface Harness {
   readonly guard: (execution: { readonly name: string }) => string | undefined
 }
 
-async function harness(options: { readonly disabledTools?: Record<string, string[]>; readonly projectRoot?: string; readonly toolsMode?: 'schemas' | 'getAll' | 'unavailable' } = {}): Promise<Harness> {
+async function harness(options: { readonly disabledTools?: Record<string, string[]>; readonly projectRoot?: string; readonly toolsMode?: 'schemas' | 'getAll' | 'unavailable'; readonly accounts?: boolean } = {}): Promise<Harness> {
   const profile = await profileDir()
   process.env.DSH_HOME = join(profile, '..', '..', 'home')
   const registered = new Map<string, () => void>()
@@ -48,9 +48,6 @@ async function harness(options: { readonly disabledTools?: Record<string, string
       registered.set(name, dispose)
       return dispose
     },
-    startAuthorization: async () => ({ id: 'attempt-1', phase: 'waiting-browser' as const, authorizationUrl: 'https://auth.test' }),
-    cancelAuthorization: async () => {},
-    signOut: async () => {},
   }
   const settings = {
     documentPath: join(profile, 'settings.yml'),
@@ -78,13 +75,24 @@ async function harness(options: { readonly disabledTools?: Record<string, string
     get: () => ({}),
     restrict: () => () => {},
   }
+  const accounts = new Map<string, () => void>()
+  const mcpAccounts = {
+    register: ({ server }: { readonly server: string }) => {
+      const dispose = (): void => { accounts.delete(server) }
+      accounts.set(server, dispose)
+      return dispose
+    },
+  }
   const workspace = options.projectRoot === undefined ? undefined : { id: 1, path: options.projectRoot, title: 'Project' }
   const ctx = {
     settings,
     tools,
     mcpManager: manager,
     logger: { warn: () => {}, info: () => {}, error: () => {} },
-    get: (name: string) => name === 'workspaceRegistry' && workspace !== undefined ? { list: () => [workspace] } : undefined,
+    get: (name: string) => {
+      if (name === 'mcpAccounts') return options.accounts === true ? mcpAccounts : undefined
+      return name === 'workspaceRegistry' && workspace !== undefined ? { list: () => [workspace] } : undefined
+    },
     on: () => () => {},
     effect: (factory: () => unknown) => {
       const dispose = factory()
@@ -105,6 +113,7 @@ async function harness(options: { readonly disabledTools?: Record<string, string
     }),
     registered,
     calls,
+    accounts,
     guard: execution => guard(execution),
   }
 }
@@ -200,25 +209,34 @@ describe('tools', () => {
   })
 })
 
-describe('OAuth operations', () => {
-  it('starts, cancels, and signs out only for a managed server', async () => {
-    const h = await harness()
-    const unknown = await h.controller.handle('authorize', { name: 'ghost' }, new AbortController().signal)
-    expect(unknown.ok).toBe(false)
-    if (!unknown.ok) expect(unknown.error.code).toBe('not-found')
+describe('official connector accounts', () => {
+  const oauthServer = {
+    id: 'remote', transport: 'streamable-http', url: 'https://x.test/mcp',
+    oauth: { credentialKey: 'mcp-client/remote', requestTimeoutMs: 1_000, authorizationTimeoutMs: 2_000 },
+  }
+
+  it('registers an OAuth file server with the official account surface and withdraws it on dispose', async () => {
+    const h = await harness({ accounts: true })
+    await h.controller.handle('upsertServer', { scope: 'profile', server: oauthServer }, new AbortController().signal)
+    expect([...h.accounts.keys()]).toEqual(['remote'])
 
     await h.controller.handle('upsertServer', {
       scope: 'profile',
-      server: {
-        id: 'remote', transport: 'streamable-http', url: 'https://x.test/mcp',
-        oauth: { credentialKey: 'mcp-client/remote', requestTimeoutMs: 1_000, authorizationTimeoutMs: 2_000 },
-      },
+      server: { id: 'plain', transport: 'stdio', command: 'node' },
     }, new AbortController().signal)
-    const started = await h.controller.handle('authorize', { name: 'remote' }, new AbortController().signal)
-    expect(started.ok).toBe(true)
-    if (started.ok) expect(started.value).toMatchObject({ phase: 'waiting-browser', authorizationUrl: 'https://auth.test' })
-    expect((await h.controller.handle('cancelAuthorization', { name: 'remote', id: 'attempt-1' }, new AbortController().signal)).ok).toBe(true)
-    expect((await h.controller.handle('signOut', { name: 'remote' }, new AbortController().signal)).ok).toBe(true)
+    expect([...h.accounts.keys()]).toEqual(['remote'])
+
+    await h.controller.dispose()
+    expect(h.accounts.size).toBe(0)
+  })
+
+  it('reports a Host without the official account surface and refuses the removed authorization endpoints', async () => {
+    const h = await harness()
+    expect(h.settings.accounts).toBe(false)
+
+    const removed = await h.controller.handle('authorize', { name: 'remote' }, new AbortController().signal)
+    expect(removed.ok).toBe(false)
+    if (!removed.ok) expect(removed.error.code).toBe('bad-request')
   })
 })
 

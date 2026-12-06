@@ -1,6 +1,7 @@
 /** One server row: identity, source, live status, actions, and the tool policy. */
 
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   Button, IconCloseOutlineRegular, IconCopyOutlineRegular, IconEditOutlineRegular, IconPlayOutlineRegular,
   IconRefreshOutlineRegular, Input, StateDot, Switch, Tag,
@@ -20,8 +21,11 @@ export interface ServerCardProps {
   readonly onDelete: (row: ServerSummary) => void
   readonly onRestart: (row: ServerSummary) => void
   readonly onProbe: (row: ServerSummary) => void
-  readonly onAuthorize: (row: ServerSummary) => void
-  readonly onSignOut: (row: ServerSummary) => void
+  /**
+   * The official `connector.account` factory bound to this row's server; it is
+   * undefined when the profile composes no official account surface.
+   */
+  readonly renderAccount?: (name: string, presentation: 'status' | 'section') => ReactNode
   readonly onToolToggle: (row: ServerSummary, tool: string, enabled: boolean) => void
   readonly onCopy: (row: ServerSummary) => void
 }
@@ -38,7 +42,8 @@ export function ServerCard(props: ServerCardProps) {
   const sourceLabel = row.kind === 'entry' ? t('scope.entry') : scopeLabel(row.scope, t)
   const canEdit = row.writable
   const oauth = row.oauth !== undefined
-  const authorizationPending = row.runtime?.status.state === 'waiting-authorization'
+  /** An OAuth server that still needs its grant shows the official account open. */
+  const needsAuthorization = oauth && row.runtime?.status.state === 'waiting-authorization'
   const registrationNote = row.registration !== undefined && row.registration.state !== 'registered' && row.registration.state !== 'disabled'
     ? registrationText(row, t)
     : undefined
@@ -106,6 +111,17 @@ export function ServerCard(props: ServerCardProps) {
         : null}
       {row.kind === 'entry' ? <p className={cx('dsh-mcp-note')}>{t('card.entryHint')}</p> : null}
 
+      {oauth
+        ? (props.renderAccount === undefined
+            ? <div className={cx('dsh-mcp-inline-note')} data-tone="warning">{t('card.accountsUnavailable')}</div>
+            : (
+              <details className={cx('dsh-mcp-account')} open={needsAuthorization}>
+                <summary>{t('card.account')}</summary>
+                <div className={cx('dsh-mcp-account-body')}>{props.renderAccount(row.name, 'section')}</div>
+              </details>
+            ))
+        : null}
+
       <div className={cx('dsh-mcp-actions')}>
         <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onRestart(row) }}>
           {t('action.restart')}
@@ -113,20 +129,6 @@ export function ServerCard(props: ServerCardProps) {
         <Button variant="ghost" size="sm" icon={<IconPlayOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onProbe(row) }}>
           {t('action.probe')}
         </Button>
-        {oauth && authorizationPending
-          ? (
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => { props.onAuthorize(row) }}>
-              {t('action.authorize')}
-            </Button>
-          )
-          : null}
-        {oauth && row.runtime?.status.state === 'connected'
-          ? (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => { props.onSignOut(row) }}>
-              {t('action.signOut')}
-            </Button>
-          )
-          : null}
         <span className={cx('dsh-mcp-actions-end')}>
           <Button variant="ghost" size="sm" icon={<IconCopyOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onCopy(row) }}>
             {t('copyJson')}

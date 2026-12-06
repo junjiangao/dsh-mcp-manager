@@ -5,8 +5,8 @@
  *
  * - the multi-scope `mcp.json` files: reading, watching, and writing them, and
  *   turning their effective servers into `ctx.mcpManager.register()` entries;
- * - the Host-only OAuth operations (`startAuthorization`,
- *   `cancelAuthorization`, `signOut`) behind the panel's authenticated RPC;
+ * - the connector-account registrations that let the official
+ *   `@deepseek-ai/dsh-mcp-account` bundle authorize those file servers;
  * - the per-tool disable policy, applied through a tool guard plus per-agent
  *   restrictions so a disabled tool is neither executed nor listed.
  *
@@ -21,23 +21,24 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent'
 import type McpServerManager from '@deepseek-ai/dsh-mcp-manager'
-import type { McpOAuthAttemptId, McpOAuthAttemptView } from '@deepseek-ai/dsh-mcp-client/types'
 import type { SettingsForms } from '@deepseek-ai/dsh-settings'
 import type { ToolRuntime } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import {
-  applyServerPatch, parseAuthorizeRequest, parseCancelAuthorizationRequest, parseRemoveRequest, parseSetEnabledRequest,
-  parseSignOutRequest, parseSnapshotRequest, parseUpsertRequest, serverFromPatch, toServerView, toWorkspaceViews,
+  applyServerPatch, parseRemoveRequest, parseSetEnabledRequest, parseSnapshotRequest, parseUpsertRequest, serverFromPatch,
+  toServerView, toWorkspaceViews,
 } from '../protocol.ts'
 import { validateDisabledTools, type ManagerSettings } from '../settings.ts'
 import type {
-  AuthorizationResult, ManagedToolView, McpScope, RpcError, RpcResult, Snapshot, SnapshotRequest, StoredServer,
-  UpsertServerRequest, WorkspaceView,
+  ManagedToolView, McpScope, RpcError, RpcResult, Snapshot, SnapshotRequest, StoredServer, UpsertServerRequest,
+  WorkspaceView,
 } from '../types.ts'
 import { normalizeServer, withServer } from './mcp-json.ts'
 import { mutateScopeFile, readScopeFiles, resolveScopeFiles, watchScopeFiles, type ScopeFile } from './mcp-file.ts'
 import { mergeSources, type MergedSources, type SourcedServer } from './mcp-sources.ts'
 import { RegistrationFleet, type RegistrationManager } from './registration.ts'
+import { AccountFleet, type AccountsRegistry } from './accounts.ts'
+import { MCP_ACCOUNT_COPY } from './account-copy.ts'
 import { registerManagerRpcRoute, type ManagerRpcHost } from './rpc-channel.ts'
 import { PerKeyQueue } from './keyed-queue.ts'
 
@@ -66,6 +67,7 @@ const RELOAD_KEY = 'reload'
 export class McpManagerController {
   private readonly queues = new PerKeyQueue()
   private readonly fleet: RegistrationFleet
+  private readonly accounts: AccountFleet
   private readonly restrictions: { readonly agent: Agent; readonly dispose: () => void }[] = []
   private merged: MergedSources = { servers: [], sources: [], problems: [] }
   private projectPath: string | undefined
@@ -88,6 +90,7 @@ export class McpManagerController {
     private readonly env: () => Readonly<Record<string, string | undefined>> = () => process.env,
   ) {
     this.fleet = new RegistrationFleet(ctx.mcpManager as unknown as RegistrationManager, () => this.env())
+    this.accounts = new AccountFleet(this.connectorAccounts(), MCP_ACCOUNT_COPY, (message) => { this.ctx.logger.warn(message) })
   }
 
   /** Start the RPC, the file watch, and the tool policy. */
@@ -107,11 +110,11 @@ export class McpManagerController {
     )
     this.configWatchDispose = this.ctx.on('loader/volatile-update', (paths) => {
       if (this.disposed || !paths.some(path => path[0] === 'disabledTools')) return
-      this.refreshRestrictions()
+      this.refreshSafely()
     })
     this.ctx.on('tools/change', () => {
       if (this.disposed || this.suppressRestrictionEvents) return
-      this.refreshRestrictions()
+      this.refreshSafely()
     })
     this.ctx.on('agent/created', ({ agent }) => {
       this.installRestriction(agent)
@@ -137,6 +140,7 @@ export class McpManagerController {
     for (const restriction of this.restrictions.splice(0)) restriction.dispose()
     this.guardDispose?.()
     this.guardDispose = undefined
+    this.accounts.dispose()
     this.fleet.dispose()
     if (this.rpcDispose !== undefined) await this.rpcDispose()
     this.rpcDispose = undefined
@@ -160,14 +164,6 @@ export class McpManagerController {
           const request = parseSetEnabledRequest(payload)
           return success(await this.setEnabled(request.id, request.enabled, request.projectPath))
         }
-        case 'authorize':
-          return success(await this.authorize(parseAuthorizeRequest(payload).name))
-        case 'cancelAuthorization': {
-          const request = parseCancelAuthorizationRequest(payload)
-          return success(await this.cancelAuthorization(request.name, request.id))
-        }
-        case 'signOut':
-          return success(await this.signOut(parseSignOutRequest(payload).name))
         default:
           return failure('bad-request', `unknown MCP manager endpoint ${JSON.stringify(endpoint)}`)
       }
@@ -235,31 +231,6 @@ export class McpManagerController {
     })
   }
 
-  /** Start (or resume) an OAuth attempt for a managed server. */
-  private async authorize(name: string): Promise<AuthorizationResult> {
-    this.assertManaged(name)
-    const view = await this.ctx.mcpManager.startAuthorization(name)
-    return authorizationResult(view)
-  }
-
-  /** Cancel one OAuth attempt by its manager-issued identity. */
-  private async cancelAuthorization(name: string, id: string): Promise<null> {
-    this.assertManaged(name)
-    await this.ctx.mcpManager.cancelAuthorization(name, id as McpOAuthAttemptId)
-    return null
-  }
-
-  /** Sign out of one managed server, deleting its local grant. */
-  private async signOut(name: string): Promise<null> {
-    this.assertManaged(name)
-    await this.ctx.mcpManager.signOut(name)
-    return null
-  }
-
-  private assertManaged(name: string): void {
-    if (!this.ctx.mcpManager.list().some(view => view.name === name)) throw notFound(name)
-  }
-
   // ----------------------------------------------------------------- sources
 
   private async reload(projectPath: string | undefined = this.projectPath): Promise<void> {
@@ -267,6 +238,9 @@ export class McpManagerController {
     const merged = mergeSources({ scopes: reads })
     this.merged = merged
     this.fleet.reconcile(merged.servers.map(server => server.server))
+    this.accounts.reconcile(merged.servers
+      .filter(server => server.server.oauth !== undefined && this.fleet.outcome(server.id).state === 'registered')
+      .map(server => server.id))
   }
 
   /** Point the file scopes at one project root and re-arm the watcher when it changed. */
@@ -337,6 +311,7 @@ export class McpManagerController {
     const managedNames = this.ctx.mcpManager.list().map(view => view.name)
     const snapshot: Snapshot = {
       writable: this.settings().writable ?? true,
+      accounts: this.accounts.available,
       servers: this.merged.servers.map(server => toServerView(server, this.fleet.outcome(server.id))),
       tools: this.readTools(disabled, managedNames),
       sources: this.merged.sources,
@@ -376,6 +351,22 @@ export class McpManagerController {
     return []
   }
 
+  /** The Host's `mcpAccounts` service, when the profile composes `dsh-mcp-account`. */
+  private connectorAccounts(): AccountsRegistry | undefined {
+    const service = (this.ctx as unknown as { get(name: string): unknown }).get('mcpAccounts') as
+      | { register?: unknown }
+      | undefined
+    return typeof service?.register === 'function' ? service as AccountsRegistry : undefined
+  }
+
+  private refreshSafely(): void {
+    try {
+      this.refreshRestrictions()
+    } catch (error) {
+      this.ctx.logger.warn(`dsh-mcp-manager: tool restriction refresh failed: ${String(error)}`)
+    }
+  }
+
   private disabledToolNames(): string[] {
     return [...new Set(Object.values(this.config.disabledTools.get() ?? {}).flat())]
   }
@@ -394,7 +385,12 @@ export class McpManagerController {
     if (this.restrictions.some(entry => entry.agent === agent)) return
     const tools = (agent.ctx as unknown as { tools?: ToolRuntime }).tools
     if (tools === undefined) return
-    const names = this.disabledToolNames().filter(name => this.ctx.tools.get(name, agent) !== undefined)
+    // The official registry resolves a scope's selected root, and a PTC root
+    // answers only for its program entry, so a per-agent lookup would report
+    // every MCP tool as unknown and silently skip the restriction. The
+    // unscoped read lists the native root the file servers register with.
+    const available = new Set(this.readToolSchemas().map(schema => schema.name))
+    const names = this.disabledToolNames().filter(name => available.has(name))
     if (names.length === 0) return
     const previous = this.suppressRestrictionEvents
     this.suppressRestrictionEvents = true
@@ -437,15 +433,6 @@ export class McpManagerController {
 function serverIdFromToolName(name: string): string {
   const match = /^mcp__(?<server>[^_].*?)__(?<tool>.+)$/u.exec(name)
   return match?.groups?.server ?? ''
-}
-
-function authorizationResult(view: McpOAuthAttemptView): AuthorizationResult {
-  return {
-    id: view.id,
-    phase: view.phase,
-    ...view.authorizationUrl === undefined ? {} : { authorizationUrl: view.authorizationUrl },
-    ...view.lastError === undefined ? {} : { lastError: view.lastError },
-  }
 }
 
 function success<T>(value: T): RpcResult<T> {

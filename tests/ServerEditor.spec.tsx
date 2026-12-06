@@ -87,11 +87,11 @@ describe('server editor', () => {
     const dialog = container.querySelector('[role="dialog"]')
     expect(dialog?.className).toContain('dsh-mcp-dialog')
     expect(screen.getByText('editor.edit:demo')).toBeTruthy()
-    const body = container.querySelector('[data-modal-content]')
-    expect(body?.className).toContain('dsh-mcp-dialog-body')
+    const body = container.querySelector('.dsh-mcp-dialog-body')
+    expect(body).not.toBeNull()
     expect(body?.querySelectorAll('.dsh-mcp-map-row')).toHaveLength(1)
-    expect(screen.getByText('save').closest('[data-modal-footer]')).not.toBeNull()
-    expect(screen.getByText('cancel').closest('[data-modal-footer]')).not.toBeNull()
+    expect(screen.getByText('save').closest('.dsh-mcp-dialog-body')).toBeNull()
+    expect(screen.getByText('cancel').closest('.dsh-mcp-dialog-body')).toBeNull()
   })
 
   it('keeps the dialog open and explains a rejected save', () => {

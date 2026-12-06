@@ -5,8 +5,8 @@
  *
  * - the multi-scope `mcp.json` files: reading, watching, and writing them, and
  *   turning their effective servers into `ctx.mcpManager.register()` entries;
- * - the Host-only OAuth operations (`startAuthorization`,
- *   `cancelAuthorization`, `signOut`) behind the panel's authenticated RPC;
+ * - the connector-account registrations that let the official
+ *   `@deepseek-ai/dsh-mcp-account` bundle authorize those file servers;
  * - the per-tool disable policy, applied through a tool guard plus per-agent
  *   restrictions so a disabled tool is neither executed nor listed.
  *
@@ -24,6 +24,7 @@ export declare class McpManagerController {
     private readonly env;
     private readonly queues;
     private readonly fleet;
+    private readonly accounts;
     private readonly restrictions;
     private merged;
     private projectPath;
@@ -50,13 +51,6 @@ export declare class McpManagerController {
     private upsert;
     private remove;
     private setEnabled;
-    /** Start (or resume) an OAuth attempt for a managed server. */
-    private authorize;
-    /** Cancel one OAuth attempt by its manager-issued identity. */
-    private cancelAuthorization;
-    /** Sign out of one managed server, deleting its local grant. */
-    private signOut;
-    private assertManaged;
     private reload;
     /** Point the file scopes at one project root and re-arm the watcher when it changed. */
     private activateProject;
@@ -72,6 +66,9 @@ export declare class McpManagerController {
     private buildSnapshot;
     private readTools;
     private readToolSchemas;
+    /** The Host's `mcpAccounts` service, when the profile composes `dsh-mcp-account`. */
+    private connectorAccounts;
+    private refreshSafely;
     private disabledToolNames;
     private settings;
     private agents;

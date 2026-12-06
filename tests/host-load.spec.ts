@@ -93,9 +93,6 @@ function fakeMcpManager(): unknown {
       registered.set(name, () => { registered.delete(name) })
       return () => { registered.delete(name) }
     },
-    startAuthorization: async () => ({ id: 'attempt-1', phase: 'starting' }),
-    cancelAuthorization: async () => {},
-    signOut: async () => {},
   }
 }
 

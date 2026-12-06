@@ -1,5 +1,5 @@
 /** Runtime validation and redacted projections for the manager RPC. */
-import type { AuthorizeRequest, CancelAuthorizationRequest, ManagedServerView, McpScope, RegistrationView, SecretState, ServerPatch, ServerTemplates, SetServerEnabledRequest, ScopeTarget, SignOutRequest, SnapshotRequest, StoredServer, UpsertServerRequest, WorkspaceView } from './types.ts';
+import type { ManagedServerView, McpScope, RegistrationView, SecretState, ServerPatch, ServerTemplates, SetServerEnabledRequest, ScopeTarget, SnapshotRequest, StoredServer, UpsertServerRequest, WorkspaceView } from './types.ts';
 export declare function isRecord(value: unknown): value is Record<string, unknown>;
 export declare function asRecord(value: unknown, message: string): Record<string, unknown>;
 export declare function asString(value: unknown, field: string): string;
@@ -11,9 +11,6 @@ export declare function parseRemoveRequest(value: unknown): {
     id: string;
 } & ScopeTarget;
 export declare function parseSetEnabledRequest(value: unknown): SetServerEnabledRequest;
-export declare function parseAuthorizeRequest(value: unknown): AuthorizeRequest;
-export declare function parseCancelAuthorizationRequest(value: unknown): CancelAuthorizationRequest;
-export declare function parseSignOutRequest(value: unknown): SignOutRequest;
 /** Validate one server patch coming from the browser. */
 export declare function parseServerPatch(record: Record<string, unknown>): ServerPatch;
 /**

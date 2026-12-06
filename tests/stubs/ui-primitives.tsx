@@ -179,7 +179,7 @@ export function SegmentedControl<Value extends string>({ id, value, options, onC
 }
 
 /** Real: a portal root with a labelled dialog, backdrop, a scrollable content region and a footer. */
-export function Modal({ open, title, closeLabel, description, children, footer, className, contentClassName }: {
+export function Modal({ open, onClose, title, closeLabel, description, children, footer, className, contentClassName }: {
   open: boolean
   onClose: () => void
   title: string
@@ -196,12 +196,19 @@ export function Modal({ open, title, closeLabel, description, children, footer, 
 }): React.JSX.Element | null {
   if (!open) return null
   return (
-    <div role="dialog" aria-label={title} className={className}>
-      <h2>{title}</h2>
-      <button type="button" aria-label={closeLabel} onClick={() => {}}>{closeLabel}</button>
-      {description !== undefined && <p>{description}</p>}
-      <div data-modal-content className={contentClassName}>{children}</div>
-      <div data-modal-footer>{footer}</div>
+    <div role="presentation">
+      <div aria-hidden="true" onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label={title} className={className}>
+        <div className={contentClassName}>
+          <div>
+            <h2>{title}</h2>
+            <button type="button" aria-label={closeLabel} onClick={onClose}>{closeLabel}</button>
+          </div>
+          {description !== undefined && description !== '' ? <p>{description}</p> : null}
+          {children !== undefined ? <div>{children}</div> : null}
+        </div>
+        {footer !== undefined ? <div>{footer}</div> : null}
+      </div>
     </div>
   )
 }

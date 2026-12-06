@@ -1,7 +1,7 @@
 {
   "id": "junjiangao/dsh-mcp-manager",
   "name": "@junjiangao/dsh-mcp-manager",
-  "description": "MCP server manager for DeepSeek Harness: one panel over the official mcp-manager entries and multi-scope mcp.json files, with live status, restart, probe, tools and OAuth.",
+  "description": "MCP server manager for DeepSeek Harness: one panel over the official mcp-manager entries and multi-scope mcp.json files, with live status, restart, probe, tool policy and the official connector accounts.",
   "install": {
     "spec": "github:junjiangao/dsh-mcp-manager"
   }

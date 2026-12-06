@@ -113,9 +113,6 @@ function apiWith(snap: () => Promise<Snapshot>): ManagerClientApi {
     upsertServer: vi.fn(async () => snapshot()),
     removeServer: vi.fn(async () => snapshot()),
     setServerEnabled: vi.fn(async () => snapshot()),
-    authorize: vi.fn(async () => ({ id: 'attempt-1', phase: 'waiting-browser' as const, authorizationUrl: 'https://auth' })),
-    cancelAuthorization: vi.fn(async () => null),
-    signOut: vi.fn(async () => null),
   } as unknown as ManagerClientApi
 }
 
@@ -197,18 +194,6 @@ describe('manager store', () => {
     expect(forms.own.setDisabledTools).toHaveBeenCalledWith('a', ['mcp__a__x', 'mcp__a__y'])
     await expect(store.setToolEnabled('a', 'mcp__a__x', true)).resolves.toBe(true)
     expect(forms.own.setDisabledTools).toHaveBeenCalledWith('a', [])
-  })
-
-  it('authorizes, cancels, and signs out through the Host RPC', async () => {
-    const fake = fakeContext()
-    const forms = fakeForms()
-    const api = apiWith(async () => snapshot())
-    store = createManagerStore(fake.ctx, api, forms.upstream, forms.own, t)
-    await expect(store.authorize('a')).resolves.toMatchObject({ phase: 'waiting-browser' })
-    await expect(store.cancelAuthorization('a', 'attempt-1')).resolves.toBe(true)
-    await expect(store.signOut('a')).resolves.toBe(true)
-    expect(api.cancelAuthorization).toHaveBeenCalledWith({ name: 'a', id: 'attempt-1' })
-    expect(api.signOut).toHaveBeenCalledWith({ name: 'a' })
   })
 
   it('reopens the stream after a connection reset', async () => {

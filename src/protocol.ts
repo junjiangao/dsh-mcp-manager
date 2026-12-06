@@ -1,9 +1,8 @@
 /** Runtime validation and redacted projections for the manager RPC. */
 
 import type {
-  AuthorizeRequest, CancelAuthorizationRequest, ManagedServerView, McpScope, OAuthPolicy, ReconnectPolicy, RegistrationView,
-  SecretInput, SecretState, ServerPatch, ServerTemplates, SetServerEnabledRequest, ScopeTarget, SignOutRequest, SnapshotRequest,
-  StoredServer, UpsertServerRequest, WorkspaceView,
+  ManagedServerView, McpScope, OAuthPolicy, ReconnectPolicy, RegistrationView, SecretInput, SecretState, ServerPatch,
+  ServerTemplates, SetServerEnabledRequest, ScopeTarget, SnapshotRequest, StoredServer, UpsertServerRequest, WorkspaceView,
 } from './types.ts'
 import { MCP_SCOPES } from './types.ts'
 import {
@@ -84,30 +83,6 @@ export function parseRemoveRequest(value: unknown): { id: string } & ScopeTarget
 export function parseSetEnabledRequest(value: unknown): SetServerEnabledRequest {
   const record = asRecord(value, 'setServerEnabled payload must be an object')
   return { ...parseRemoveRequest(record), enabled: asBoolean(record.enabled, 'enabled') }
-}
-
-export function parseAuthorizeRequest(value: unknown): AuthorizeRequest {
-  const record = asRecord(value, 'authorize payload must be an object')
-  return { name: parseServerName(record.name) }
-}
-
-export function parseCancelAuthorizationRequest(value: unknown): CancelAuthorizationRequest {
-  const record = asRecord(value, 'cancelAuthorization payload must be an object')
-  return {
-    name: parseServerName(record.name),
-    id: requireText(record.id, 'id', 256),
-  }
-}
-
-export function parseSignOutRequest(value: unknown): SignOutRequest {
-  const record = asRecord(value, 'signOut payload must be an object')
-  return { name: parseServerName(record.name) }
-}
-
-function parseServerName(value: unknown): string {
-  const name = asString(value, 'name')
-  validateServerId(name)
-  return name
 }
 
 function requireText(value: unknown, field: string, max: number): string {

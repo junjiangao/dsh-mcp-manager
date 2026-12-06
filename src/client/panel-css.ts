@@ -130,6 +130,9 @@ export const PANEL_CSS = `
   border: 1px dashed ${COLORS.border}; border-radius: ${RADIUS}; color: ${COLORS.secondary};
 }
 .dsh-mcp-empty strong { color: ${COLORS.text}; font-size: 14px; }
+.dsh-mcp-account { border: 1px solid ${COLORS.border}; border-radius: ${RADIUS}; background: ${COLORS.surfaceSubtle}; }
+.dsh-mcp-account summary { cursor: pointer; padding: 8px 12px; color: ${COLORS.secondary}; }
+.dsh-mcp-account-body { padding: 0 12px 12px; }
 .dsh-mcp-sources { border: 1px solid ${COLORS.border}; border-radius: ${RADIUS}; background: ${COLORS.surfaceSubtle}; }
 .dsh-mcp-sources summary { cursor: pointer; padding: 10px 14px; color: ${COLORS.secondary}; }
 .dsh-mcp-sources-body { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 14px; }

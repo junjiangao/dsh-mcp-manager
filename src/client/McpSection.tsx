@@ -1,7 +1,9 @@
 /** Settings → MCP: one page over the official entries and every file scope. */
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ReactNode } from 'react'
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-connector-account/client'
 import {
   Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, Input, RiskConfirmation, SegmentedControl, StateDot, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -15,7 +17,6 @@ import { copyText, cx, PANEL_CSS } from './panel-css.ts'
 import { ServerCard } from './ServerCard.tsx'
 import { ServerEditor } from './ServerEditor.tsx'
 import { ProbeDialog } from './ProbeDialog.tsx'
-import { OAuthDialog } from './OAuthDialog.tsx'
 
 /** What the section registration injects. */
 export interface McpSectionInjected {
@@ -24,6 +25,7 @@ export interface McpSectionInjected {
 
 export type McpSectionProps =
   PropsRuntime<'settings.section'>
+  & PropsRenderFactories
   & PropsLocale<'settings.mcpManager'>
   & InjectFace<McpSectionInjected>
 
@@ -41,7 +43,6 @@ export function McpSection(props: McpSectionProps) {
   const [status, setStatus] = useState<StatusFilter>('all')
   const [editor, setEditor] = useState<EditorState | undefined>(undefined)
   const [probe, setProbe] = useState<string | undefined>(undefined)
-  const [oauth, setOauth] = useState<string | undefined>(undefined)
   const [deleting, setDeleting] = useState<ServerSummary | undefined>(undefined)
   const [acknowledged, setAcknowledged] = useState(false)
 
@@ -56,10 +57,31 @@ export function McpSection(props: McpSectionProps) {
   const counts = useMemo(() => countStatuses(all.map(row => row.runtime)), [all])
   const workspaces = state.snapshot?.workspaces ?? []
   const sources = state.snapshot?.sources ?? []
+  const profileFileExists = sources.some(source => source.scope === 'profile' && source.exists)
   const busy = state.busy
-  const oauthName = oauth
-  const oauthRow = oauthName === undefined ? undefined : all.find(row => row.name === oauthName)
   const deleteOpen = deleting !== undefined
+  /**
+   * The official account surface is the only authorization path this panel
+   * offers. A shell that composes no `connector.account` factory leaves it
+   * undefined, and every card then says the surface is unavailable instead of
+   * rendering an empty section.
+   */
+  const renderAccount = typeof props.renderFactorySlot === 'function'
+    ? (name: string, presentation: 'status' | 'section'): ReactNode =>
+        props.renderFactorySlot('connector.account', { account: `mcp:${name}`, presentation })
+    : undefined
+
+  /**
+   * Where a new server goes. The profile `mcp.json` stays writable while it
+   * exists, but it is no longer created: profile-level servers belong to the
+   * official rows, which the Connectors page owns.
+   */
+  const defaultTarget = (): DraftTarget => {
+    if (entryWritable) return 'entry'
+    if (profileFileExists) return 'profile'
+    if (workspaces.length > 0 && state.projectPath !== undefined) return 'project'
+    return 'user'
+  }
 
   const beginDelete = (row: ServerSummary): void => {
     setAcknowledged(false)
@@ -91,8 +113,7 @@ export function McpSection(props: McpSectionProps) {
   }
 
   const openEditor = (row: ServerSummary | undefined): void => {
-    const defaultTarget: DraftTarget = entryWritable ? 'entry' : 'profile'
-    setEditor({ ...row === undefined ? {} : { row }, draft: createDraft(row, defaultTarget) })
+    setEditor({ ...row === undefined ? {} : { row }, draft: createDraft(row, defaultTarget()) })
   }
 
   return (
@@ -212,8 +233,7 @@ export function McpSection(props: McpSectionProps) {
             onDelete={beginDelete}
             onRestart={target => { void store.restart(target.name) }}
             onProbe={target => { setProbe(target.name) }}
-            onAuthorize={target => { setOauth(target.name) }}
-            onSignOut={target => { void store.signOut(target.name) }}
+            renderAccount={renderAccount}
             onToolToggle={(target, tool, enabled) => { void store.setToolEnabled(target.name, tool, enabled) }}
             onCopy={target => {
               void copyText(rowToJson(target)).then((copied) => { store.notify(t(copied ? 'notice.copied' : 'notice.copyFailed'), copied ? 'success' : 'error') })
@@ -227,6 +247,7 @@ export function McpSection(props: McpSectionProps) {
           <summary>{t('sources.title')}</summary>
           <div className={cx('dsh-mcp-sources-body')}>
             <p className={cx('dsh-mcp-note')}>{t('sources.hint')}</p>
+            {!profileFileExists ? <p className={cx('dsh-mcp-note')}>{t('sources.profileLegacy')}</p> : null}
             {sources.map(file => (
               <div key={`${file.scope}:${file.path}`} className={cx('dsh-mcp-source-row')}>
                 <Tag tone={file.compat ? 'warning' : 'outline'}>{scopeLabel(file.scope, t)}</Tag>
@@ -253,6 +274,7 @@ export function McpSection(props: McpSectionProps) {
           entryWritable={entryWritable}
           hasWorkspace={workspaces.length > 0}
           hasProjectSelection={state.projectPath !== undefined}
+          hasProfileFile={profileFileExists}
           t={t}
           onClose={() => { setEditor(undefined) }}
           onSave={saveEditor}
@@ -261,14 +283,6 @@ export function McpSection(props: McpSectionProps) {
 
       {probe !== undefined ? (
         <ProbeDialog key={probe} name={probe} t={t} onClose={() => { setProbe(undefined) }} run={name => store.probe(name)} />
-      ) : null}
-
-      {oauthName !== undefined ? (
-        <OAuthDialog key={oauthName} name={oauthName} t={t} connected={oauthRow?.runtime?.status.state === 'connected'}
-          onClose={() => { setOauth(undefined) }}
-          start={() => store.authorize(oauthName)}
-          cancel={id => store.cancelAuthorization(oauthName, id)}
-          signOut={() => store.signOut(oauthName)} />
       ) : null}
 
       <RiskConfirmation
