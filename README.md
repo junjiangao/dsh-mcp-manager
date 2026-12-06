@@ -1,8 +1,9 @@
 # DSH MCP Manager
 
-MCP control panel for DeepSeek Harness. The plugin adds a **Settings → MCP** section that manages MCP servers from two sources in one list:
+MCP control panel for DeepSeek Harness. The plugin adds a **Settings → MCP** section that manages MCP servers from three sources in one list:
 
-- the official `mcp-manager` configuration entries (`ctx.mcpManager`), and
+- the official connector rows (the `@deepseek-ai/dsh-mcp-manager/server` rows of the profile patch), which is the same data the **Plugins → Connectors** tab shows,
+- the legacy `mcp-manager.servers` config entries (`ctx.mcpManager`), and
 - `mcp.json` files in the project, profile, and user scopes.
 
 The panel shows the live status the official manager reports, embeds the official connector account for OAuth servers (connect, cancel, sign out, retry), and can restart, probe, enable or disable a server, and switch individual MCP tools per agent.
@@ -32,7 +33,11 @@ The plugin mounts as `@junjiangao/dsh-mcp-manager`; the Loader row id is `dsh-mc
 
 ## How it works
 
-The plugin owns no MCP runtime of its own. It registers each effective `mcp.json` server with the official `ctx.mcpManager`, then projects the official status stream, restart, and probe remotes into the panel. The browser reads the official configuration entries through the shared `ctx.configForms` form (namespace `mcp-manager`), so edits use the official schema, revision fencing, and persistence.
+The plugin owns no MCP runtime of its own. It registers each effective `mcp.json` server with the official `ctx.mcpManager`, then projects the official status stream, restart, and probe remotes into the panel. Connector rows go through the official `connectors` Remote (`watchServers`, `saveServer`, `removeServer`, `setServerEnabled`), so a server added here appears on the Plugins → Connectors tab at once, and every edit uses the official schema, revision fencing, credential store, and persistence.
+
+The legacy `mcp-manager.servers` entries still go through the shared `ctx.configForms` form (namespace `mcp-manager`), but only this panel lists them: the official Connectors tab lists profile rows, not entry-layer servers. New servers are connector rows by default.
+
+Authorization on a connector row (token or OAuth) is never written here. A row created here carries none; a row that holds one, or that a bundle adds (`inherited`), is shown read-only but still switchable, and is edited on the official page.
 
 Deviations from the official client surface, both documented in code:
 

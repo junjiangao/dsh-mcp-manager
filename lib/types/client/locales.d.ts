@@ -30,6 +30,7 @@ export declare const zh: {
     readonly 'filter.status': "状态";
     readonly 'filter.all': "全部";
     readonly 'filter.attention': "需处理";
+    readonly 'source.connector': "官方连接器";
     readonly 'source.entry': "配置条目";
     readonly 'source.file': "mcp.json";
     readonly 'status.connected': "已连接";
@@ -67,6 +68,7 @@ export declare const zh: {
     readonly 'scope.project': "项目";
     readonly 'scope.profile': "配置级";
     readonly 'scope.user': "用户级";
+    readonly 'scope.connector': "官方连接器";
     readonly 'scope.entry': "配置条目";
     readonly 'scope.compat': "兼容文件";
     readonly 'action.restart': "重启";
@@ -114,7 +116,9 @@ export declare const zh: {
     readonly 'card.shadowed': "被 {scopes} 中的同名定义覆盖";
     readonly 'card.path': "来源文件";
     readonly 'card.disabledTools': "{count} 个工具已禁用";
-    readonly 'card.entryHint': "官方配置条目，由插件 → 连接器统一管理；面板只读展示。";
+    readonly 'card.entryHint': "旧式配置条目（mcp-manager.servers），只在面板可见；「插件 → 连接器」不列它。";
+    readonly 'card.connectorHint': "官方连接器行，与「插件 → 连接器」同一份数据，两边实时同步。";
+    readonly 'card.connectorReadonly': "该行带令牌或 OAuth 授权，请到「插件 → 连接器」编辑。";
     readonly 'card.toolPolicy': "工具策略";
     readonly 'tool.search': "搜索工具";
     readonly 'tool.parameters': "参数 schema";
@@ -127,7 +131,13 @@ export declare const zh: {
     readonly 'editor.targetProject': "项目级 .dsh/mcp.json";
     readonly 'editor.targetProfile': "配置级 mcp.json";
     readonly 'editor.targetUser': "用户级 mcp.json";
-    readonly 'editor.targetHintEntry': "写入 mcp-manager 的 servers，由官方管理器直接治理；可在任意环境复用。";
+    readonly 'editor.targetConnector': "官方连接器行（推荐）";
+    readonly 'editor.targetHintConnector': "写入 profile 行 mcp-server-<name>，「插件 → 连接器」立即能看到并管理。";
+    readonly 'editor.noConnectorWrite': "此 DSH 没有官方连接器服务，无法创建官方行，请改用 mcp.json。";
+    readonly 'editor.connectorAuthHint': "面板创建的服务器不带授权；令牌或 OAuth 请到「插件 → 连接器」配置。";
+    readonly 'editor.connectorRenameHint': "官方行不能改名（官方保存会拒绝）；改名请新建一行再删掉旧行。";
+    readonly 'editor.connectorAdvancedHint': "超时、重连和工具加载策略由官方连接器表单维护，面板保存时保持不变。";
+    readonly 'editor.targetHintEntry': "写入 mcp-manager 的 servers（旧式条目），只有本面板可见，官方连接器页不列它。";
     readonly 'editor.targetHintFile': "写入文件，与其它 MCP 客户端共享；注册由本插件负责。";
     readonly 'editor.name': "名称";
     readonly 'editor.nameHint': "字母、数字、下划线和减号，最多 32 个字符；也是工具命名空间。";
@@ -215,6 +225,7 @@ export declare const zh: {
     readonly 'error.snapshot': "读取 MCP 配置失败：{message}";
     readonly 'error.stream': "服务状态流已断开，正在等待重连…";
     readonly 'error.upstream': "官方 mcp-manager 表单不可用，配置条目暂不可编辑。";
+    readonly 'error.connectors': "官方连接器服务不可用，无法修改官方行。";
     readonly 'error.write': "保存失败：{message}";
     readonly 'loading.servers': "正在读取 MCP 配置…";
     readonly 'loading.tools': "正在读取工具…";

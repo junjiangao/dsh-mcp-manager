@@ -1,8 +1,9 @@
 # DSH MCP Manager
 
-DeepSeek Harness 的 MCP 控制面板。插件在**设置 → MCP** 增加一个页面，把两类 MCP 服务放进同一份列表：
+DeepSeek Harness 的 MCP 控制面板。插件在**设置 → MCP** 增加一个页面，把三类 MCP 服务放进同一份列表：
 
-- 官方 `mcp-manager` 配置条目（`ctx.mcpManager`）；
+- 官方连接器行（profile 补丁里的 `@deepseek-ai/dsh-mcp-manager/server` 行）——与「插件 → 连接器」页是同一份数据；
+- 旧式 `mcp-manager.servers` 配置条目（`ctx.mcpManager`）；
 - 项目、配置（profile）、用户三级 `mcp.json` 文件。
 
 页面显示官方管理器上报的实时状态，并支持重启、探测、启停服务，以及按 agent 开关单个 MCP 工具；授权区直接复用官方连接器账号组件。
@@ -32,7 +33,11 @@ dsh plugin --profile web add github:junjiangao/dsh-mcp-manager
 
 ## 工作方式
 
-插件不自建 MCP 运行时：它把每个生效的 `mcp.json` 服务注册到官方 `ctx.mcpManager`，再把官方状态流、重启和探测 remote 投影到页面。官方配置条目由浏览器通过共享的 `ctx.configForms` 表单（命名空间 `mcp-manager`）读写，因此编辑走官方 schema、revision 防护和持久化。
+插件不自建 MCP 运行时：它把每个生效的 `mcp.json` 服务注册到官方 `ctx.mcpManager`，再把官方状态流、重启和探测 remote 投影到页面。官方连接器行由浏览器通过官方 `connectors` Remote（`watchServers` / `saveServer` / `removeServer` / `setServerEnabled`）读写，因此新增的服务器在「插件 → 连接器」页立即可见，编辑走官方 schema、revision 防护、凭据存储和持久化。
+
+旧式 `mcp-manager.servers` 条目仍通过共享的 `ctx.configForms` 表单（命名空间 `mcp-manager`）读写，但它只在本面板可见——官方连接器页只列 profile 行，不列条目层服务；新服务器默认建到连接器行。
+
+连接器行的授权（令牌 / OAuth）不写：面板创建的行不带授权，带授权或 `inherited` 的行在面板里只读展示（仍可启停），编辑请回官方页。
 
 两处对官方客户端接口的扩展（代码内均有说明）：
 

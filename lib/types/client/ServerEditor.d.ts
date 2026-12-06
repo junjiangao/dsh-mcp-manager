@@ -8,6 +8,8 @@ export interface ServerEditorProps {
     readonly draft: ServerDraft;
     readonly busy: boolean;
     readonly entryWritable: boolean;
+    /** Whether the profile composes the official Connectors service, so a connector row can be created. */
+    readonly connectorWritable: boolean;
     readonly hasWorkspace: boolean;
     readonly hasProjectSelection: boolean;
     /** Whether this Host already has a profile-scope `mcp.json`; a missing file is not created. */

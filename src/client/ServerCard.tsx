@@ -39,8 +39,13 @@ export function ServerCard(props: ServerCardProps) {
     if (needle === '') return row.tools
     return row.tools.filter(tool => `${tool.name} ${tool.description}`.toLocaleLowerCase().includes(needle))
   }, [row.tools, toolFilter])
-  const sourceLabel = row.kind === 'entry' ? t('scope.entry') : scopeLabel(row.scope, t)
-  const canEdit = row.writable
+  const sourceLabel = row.kind === 'entry'
+    ? t('scope.entry')
+    : row.kind === 'connector' ? t('scope.connector') : scopeLabel(row.scope, t)
+  /** A connector row switches through the official service even when its config stays with the official form. */
+  const canToggle = row.connector === undefined ? row.writable : true
+  const canEdit = row.connector === undefined ? row.writable : row.connector.editable
+  const canRemove = row.connector === undefined ? row.writable : !row.connector.inherited
   const oauth = row.oauth !== undefined
   /** An OAuth server that still needs its grant shows the official account open. */
   const needsAuthorization = oauth && row.runtime?.status.state === 'waiting-authorization'
@@ -53,7 +58,7 @@ export function ServerCard(props: ServerCardProps) {
       <div className={cx('dsh-mcp-card-head')}>
         <span className={cx('dsh-mcp-name')}>{row.name}</span>
         <span className={cx('dsh-mcp-head-tags')}>
-          <Tag tone={row.kind === 'entry' ? 'info' : 'outline'}>{sourceLabel}</Tag>
+          <Tag tone={row.kind === 'file' ? 'outline' : 'info'}>{sourceLabel}</Tag>
           {row.compat ? <Tag tone="neutral">{t('sources.compat')}</Tag> : null}
           {row.compat ? <Tag tone="warning">{t('card.readonly')}</Tag> : null}
           <Tag tone="quiet">{row.transport === 'stdio' ? t('card.stdio') : t('card.http')}</Tag>
@@ -70,9 +75,9 @@ export function ServerCard(props: ServerCardProps) {
           </span>
           <Switch
             checked={row.enabled}
-            disabled={busy || !canEdit}
+            disabled={busy || !canToggle}
             label={t(row.enabled ? 'action.disable' : 'action.enable')}
-            title={canEdit ? undefined : t('card.readonly')}
+            title={canToggle ? undefined : t('card.readonly')}
             onChange={next => { props.onToggle(row, next) }}
           />
         </span>
@@ -110,6 +115,9 @@ export function ServerCard(props: ServerCardProps) {
         ? <div className={cx('dsh-mcp-inline-note')} data-tone="error">{t('registration.conflict')}</div>
         : null}
       {row.kind === 'entry' ? <p className={cx('dsh-mcp-note')}>{t('card.entryHint')}</p> : null}
+      {row.kind === 'connector'
+        ? <p className={cx('dsh-mcp-note')}>{row.connector?.editable === true ? t('card.connectorHint') : t('card.connectorReadonly')}</p>
+        : null}
 
       {oauth
         ? (props.renderAccount === undefined
@@ -140,7 +148,7 @@ export function ServerCard(props: ServerCardProps) {
               </Button>
             )
             : null}
-          {canEdit
+          {canRemove
             ? (
               <Button variant="ghost" size="sm" icon={<IconCloseOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onDelete(row) }}>
                 {t('delete')}
@@ -199,7 +207,7 @@ function scopeLabel(scope: ServerSummary['scope'], t: (key: McpLocaleKey) => str
     case 'project': return t('scope.project')
     case 'profile': return t('scope.profile')
     case 'user': return t('scope.user')
-    default: return t('scope.entry')
+    default: return t('scope.connector')
   }
 }
 

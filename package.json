@@ -1,6 +1,6 @@
 {
   "name": "@junjiangao/dsh-mcp-manager",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "MCP server manager for DeepSeek Harness: one panel over the official mcp-manager entries and multi-scope mcp.json files, with live status, restart, probe, tool policy and the official connector accounts.",
   "private": true,
   "keywords": [

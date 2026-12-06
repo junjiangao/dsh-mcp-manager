@@ -1,5 +1,6 @@
 /** Merge the three data sources (file snapshot, official manager stream, entry form) into one row model. */
 import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager';
+import { type ConnectorView } from './connector.ts';
 import type { ManagedServerView, ManagedToolView, McpScope, OAuthPolicy, ReconnectPolicy, RegistrationView, SecretState, ServerTemplates, ServerTransport, Snapshot, ToolLoading } from '../types.ts';
 /** One server as stored in the official `mcp-manager.servers` map; every field is optional. */
 export interface EntryServer {
@@ -27,10 +28,21 @@ export interface MapRow {
     readonly key: string;
     readonly value?: string;
     readonly state?: SecretState;
+    /** The credential reference a stored official-row value keeps. */
+    readonly ref?: string;
+}
+/** What the panel needs to change an official connector row through its own service. */
+export interface ConnectorRef {
+    /** The patch row id, which names the row in a change. */
+    readonly id: string;
+    /** Whether a bundle adds the row, so it cannot be removed here. */
+    readonly inherited: boolean;
+    /** Whether the panel can rewrite the row; an OAuth or bearer row stays with the official page. */
+    readonly editable: boolean;
 }
 export interface ServerSummary {
     readonly name: string;
-    readonly kind: 'entry' | 'file';
+    readonly kind: 'entry' | 'file' | 'connector';
     readonly label: string;
     readonly enabled: boolean;
     readonly transport: ServerTransport;
@@ -58,10 +70,11 @@ export interface ServerSummary {
     readonly disabledTools: readonly string[];
     readonly entry?: EntryServer;
     readonly file?: ManagedServerView;
+    readonly connector?: ConnectorRef;
     /** The name exists both as an official config entry and in a file. */
     readonly conflict: boolean;
 }
-export type SourceFilter = 'all' | 'entry' | 'file';
+export type SourceFilter = 'all' | 'connector' | 'entry' | 'file';
 export type StatusFilter = 'all' | 'connected' | 'busy' | 'attention' | 'disabled' | 'unknown';
 /**
  * Merge every source into panel rows.
@@ -72,7 +85,7 @@ export type StatusFilter = 'all' | 'connected' | 'busy' | 'attention' | 'disable
  * @param entryWritable - whether the official form accepts writes.
  * @returns entry servers first, then file servers, each sorted by name.
  */
-export declare function buildSummaries(snapshot: Snapshot | undefined, managed: readonly McpManagedServerView[], entryServers: Readonly<Record<string, EntryServer>>, disabledTools: Readonly<Record<string, readonly string[]>>, entryWritable: boolean): ServerSummary[];
+export declare function buildSummaries(snapshot: Snapshot | undefined, managed: readonly McpManagedServerView[], entryServers: Readonly<Record<string, EntryServer>>, connectors: readonly ConnectorView[], disabledTools: Readonly<Record<string, readonly string[]>>, entryWritable: boolean): ServerSummary[];
 /** The status bucket a row belongs to, for the status filter. */
 export declare function statusBucket(runtime: McpManagedServerView | undefined): Exclude<StatusFilter, 'all'>;
 /** Filter rows by search text, source, and status bucket. */

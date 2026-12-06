@@ -5,17 +5,20 @@ import {
   DEFAULT_RECONNECT, DEFAULT_STARTUP_TIMEOUT_MS, DEFAULT_TOOL_CALL_TIMEOUT_MS, MAX_TIMER_DELAY_MS, isCredentialTemplate,
 } from '../server-config.ts'
 import type { McpScope, OAuthPolicy, ReconnectPolicy, SecretInput, ServerPatch, ServerTransport, ToolLoading } from '../types.ts'
+import type { ConnectorDraft, ConnectorRow } from './connector.ts'
 import type { EntryServer, MapRow, ServerSummary } from './summary.ts'
 
-export type DraftTarget = 'entry' | McpScope
+export type DraftTarget = 'connector' | 'entry' | McpScope
 
 export interface DraftRow {
   key: string
   value: string
-  /** Store the value as sensitive (file targets only). */
+  /** Store the value as sensitive (file and connector targets). */
   secret: boolean
   /** A value exists on disk but the browser only sees its masked projection. */
   configured: boolean
+  /** The credential reference an official connector row keeps for this value. */
+  ref?: string
 }
 
 export interface ServerDraft {
@@ -55,7 +58,7 @@ const SERVER_ID_RE = /^[-A-Za-z0-9_]{1,32}$/u
  * @param defaultTarget - where a new server is written when the official form is unavailable.
  * @returns the draft.
  */
-export function createDraft(row: ServerSummary | undefined, defaultTarget: DraftTarget = 'entry'): ServerDraft {
+export function createDraft(row: ServerSummary | undefined, defaultTarget: DraftTarget = 'connector'): ServerDraft {
   if (row === undefined) {
     return {
       target: defaultTarget,
@@ -85,7 +88,7 @@ export function createDraft(row: ServerSummary | undefined, defaultTarget: Draft
     }
   }
   return {
-    target: row.kind === 'entry' ? 'entry' : row.scope ?? 'profile',
+    target: row.kind === 'connector' ? 'connector' : row.kind === 'entry' ? 'entry' : row.scope ?? 'profile',
     name: row.name,
     enabled: row.enabled,
     transport: row.transport,
@@ -118,6 +121,7 @@ function draftRows(rows: readonly MapRow[]): DraftRow[] {
     value: row.state === undefined ? row.value ?? '' : '',
     secret: row.state?.sensitive ?? false,
     configured: row.state?.set ?? false,
+    ...row.ref === undefined ? {} : { ref: row.ref },
   }))
 }
 
@@ -141,12 +145,14 @@ export function validateDraft(draft: ServerDraft): DraftIssue[] {
   for (const row of [...draft.env, ...draft.headers]) {
     if (row.key.trim() === '') issues.push('envKey')
   }
-  if (draft.oauthEnabled) {
+  if (draft.target !== 'connector' && draft.oauthEnabled) {
     if (!CREDENTIAL_KEY_PATTERN.test(draft.oauthCredentialKey)) issues.push('oauthKey')
     if (!validTimeout(draft.oauthRequestTimeout) || !validTimeout(draft.oauthAuthorizationTimeout)) issues.push('timeout')
   }
   for (const row of [...draft.env, ...draft.headers]) {
     if (row.value !== '' && row.value.trim() !== row.value && isCredentialTemplate(row.value)) issues.push('credential')
+    // The official form refuses a secret row that neither holds a new value nor keeps a reference.
+    if (draft.target === 'connector' && row.secret && row.value === '' && row.ref === undefined) issues.push('credential')
   }
   return [...new Set(issues)]
 }
@@ -156,14 +162,54 @@ function validTimeout(value: string): boolean {
   return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= MAX_TIMER_DELAY_MS
 }
 
+/** Whether the target writes an official connector row through the `connectors` Remote. */
+export function isConnectorTarget(target: DraftTarget): target is 'connector' {
+  return target === 'connector'
+}
+
 /** Whether the target writes to the official manager's entry form. */
 export function isEntryTarget(target: DraftTarget): target is 'entry' {
   return target === 'entry'
 }
 
-/** The scope a file target writes to. */
+/** The scope a file target writes to; the official targets both name the profile. */
 export function scopeOf(target: DraftTarget): McpScope {
-  return target === 'entry' ? 'profile' : target
+  return target === 'connector' || target === 'entry' ? 'profile' : target
+}
+
+/**
+ * Build the official form's draft for a connector target.
+ *
+ * The panel writes no authorization: a token or OAuth grant belongs to the
+ * official page, which stores the secret and names the grant. A row that holds
+ * either is not offered for editing here.
+ * @param draft - a draft that passed {@link validateDraft}.
+ * @returns the draft `connectors.saveServer` takes.
+ */
+export function connectorFromDraft(draft: ServerDraft): ConnectorDraft {
+  const rows = (list: readonly DraftRow[]): ConnectorRow[] => list
+    .filter(row => row.key.trim() !== '')
+    .map((row) => {
+      const key = row.key.trim()
+      if (!row.secret) return { key, value: row.value, secret: false }
+      return row.ref === undefined
+        ? { key, value: row.value, secret: true }
+        : { key, value: row.value, secret: true, ref: row.ref }
+    })
+  return {
+    name: draft.name.trim(),
+    transport: draft.transport,
+    url: draft.url.trim(),
+    headers: rows(draft.headers),
+    command: draft.command.trim(),
+    args: draft.args.map(arg => arg.trim()).filter(arg => arg !== ''),
+    env: rows(draft.env),
+    cwd: draft.cwd.trim(),
+    auth: 'none',
+    token: '',
+    clientId: '',
+    scope: '',
+  }
 }
 
 /**
@@ -280,6 +326,7 @@ export function rowFromMap(row: MapRow): DraftRow {
     value: row.state === undefined ? row.value ?? '' : '',
     secret: row.state?.sensitive ?? false,
     configured: row.state?.set ?? false,
+    ...row.ref === undefined ? {} : { ref: row.ref },
   }
 }
 

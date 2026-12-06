@@ -18,6 +18,7 @@ import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager';
 import type { McpProbeResult } from '@deepseek-ai/dsh-mcp-client/types';
 import { type SnapshotStore } from '@deepseek-ai/dsh-client-store';
 import type { McpScope, ServerPatch, Snapshot } from '../types.ts';
+import { type ConnectorDraft, type ConnectorList } from './connector.ts';
 import type { ManagerClientApi } from './api.ts';
 import type { FormState, OwnFormFace, UpstreamFormFace } from './entry-form.ts';
 import type { EntryServer, ServerSummary, UpstreamConfig } from './summary.ts';
@@ -46,6 +47,10 @@ export interface ManagerView {
     notice: ManagerNotice | undefined;
     /** The official manager's live list, or the last list received. */
     managed: readonly McpManagedServerView[];
+    /** The official Connectors tab's rows: the same servers `插件 → 连接器` lists. */
+    connectors: ConnectorList;
+    /** The connector stream's carrier failed; the page keeps the last list. */
+    connectorsFailed: boolean;
     /** The status stream's carrier failed; the page keeps the last list. */
     streamFailed: boolean;
     /** The official `mcp-manager` entry form. */
@@ -69,6 +74,7 @@ export interface ManagerStore {
         readonly scope: McpScope;
         readonly server: ServerPatch;
     }): Promise<boolean>;
+    saveConnector(draft: ConnectorDraft, id?: string): Promise<boolean>;
     removeServer(row: ServerSummary): Promise<boolean>;
     setEnabled(row: ServerSummary, enabled: boolean): Promise<boolean>;
     restart(name: string): Promise<boolean>;

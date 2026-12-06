@@ -10,7 +10,7 @@ import {
 import type { McpScope } from '../types.ts'
 import type { ManagerStore } from './manager-store.ts'
 import type { McpLocaleKey } from './locales.ts'
-import { createDraft, entryFromDraft, patchFromDraft, scopeOf, type DraftTarget, type ServerDraft } from './draft.ts'
+import { connectorFromDraft, createDraft, entryFromDraft, patchFromDraft, scopeOf, type DraftTarget, type ServerDraft } from './draft.ts'
 import { buildSummaries, filterSummaries, rowToJson, type ServerSummary, type SourceFilter, type StatusFilter } from './summary.ts'
 import { countStatuses } from './status.ts'
 import { copyText, cx, PANEL_CSS } from './panel-css.ts'
@@ -49,9 +49,11 @@ export function McpSection(props: McpSectionProps) {
   const entryServers = state.upstream.value?.servers ?? {}
   const disabledTools = state.own.value?.disabledTools ?? {}
   const entryWritable = state.upstream.status === 'ready' && state.upstream.writable
+  const connectors = state.connectors.servers ?? []
+  const connectorWritable = state.connectors.available
   const all = useMemo(
-    () => buildSummaries(state.snapshot, state.managed, entryServers, disabledTools, entryWritable),
-    [state.snapshot, state.managed, entryServers, disabledTools, entryWritable],
+    () => buildSummaries(state.snapshot, state.managed, entryServers, connectors, disabledTools, entryWritable),
+    [state.snapshot, state.managed, entryServers, connectors, disabledTools, entryWritable],
   )
   const rows = useMemo(() => filterSummaries(all, search, source, status), [all, search, source, status])
   const counts = useMemo(() => countStatuses(all.map(row => row.runtime)), [all])
@@ -72,11 +74,15 @@ export function McpSection(props: McpSectionProps) {
     : undefined
 
   /**
-   * Where a new server goes. The profile `mcp.json` stays writable while it
-   * exists, but it is no longer created: profile-level servers belong to the
-   * official rows, which the Connectors page owns.
+   * Where a new server goes.
+   *
+   * A server belongs to the official Connectors tab first: the row the panel
+   * writes there is the row that page lists. The legacy entry form and the file
+   * scopes are fallbacks for a shell that composes no official service, and the
+   * profile `mcp.json` is not created at all.
    */
   const defaultTarget = (): DraftTarget => {
+    if (connectorWritable) return 'connector'
     if (entryWritable) return 'entry'
     if (profileFileExists) return 'profile'
     if (workspaces.length > 0 && state.projectPath !== undefined) return 'project'
@@ -99,9 +105,11 @@ export function McpSection(props: McpSectionProps) {
     const current = editor
     if (current === undefined) return
     const original = current.row
-    const write = draft.target === 'entry'
-      ? store.saveEntry(draft.name, entryFromDraft(draft))
-      : store.upsertServer({ scope: scopeOf(draft.target) as McpScope, server: patchFromDraft(draft) })
+    const write = draft.target === 'connector'
+      ? store.saveConnector(connectorFromDraft(draft), original?.connector?.id)
+      : draft.target === 'entry'
+        ? store.saveEntry(draft.name, entryFromDraft(draft))
+        : store.upsertServer({ scope: scopeOf(draft.target) as McpScope, server: patchFromDraft(draft) })
     void write.then((accepted) => {
       if (!accepted) return
       if (original !== undefined && original.name !== draft.name) {
@@ -145,6 +153,11 @@ export function McpSection(props: McpSectionProps) {
           <span className={cx('dsh-mcp-banner-text')}>{t('error.snapshot', { message: state.error ?? '' })}</span>
         </div>
       ) : null}
+      {state.connectorsFailed ? (
+        <div className={cx('dsh-mcp-banner')} data-tone="warning" role="status">
+          <span className={cx('dsh-mcp-banner-text')}>{t('error.connectors')}</span>
+        </div>
+      ) : null}
       {state.upstream.status === 'unavailable' ? (
         <div className={cx('dsh-mcp-banner')} data-tone="warning">
           <span className={cx('dsh-mcp-banner-text')}>{t('error.upstream')}</span>
@@ -167,6 +180,7 @@ export function McpSection(props: McpSectionProps) {
         <SegmentedControl id="dsh-mcp-source" label={t('filter.source')} value={source}
           options={[
             { value: 'all', label: t('filter.all') },
+            { value: 'connector', label: t('source.connector') },
             { value: 'entry', label: t('source.entry') },
             { value: 'file', label: t('source.file') },
           ]}
@@ -272,6 +286,7 @@ export function McpSection(props: McpSectionProps) {
           draft={editor.draft}
           busy={busy}
           entryWritable={entryWritable}
+          connectorWritable={connectorWritable}
           hasWorkspace={workspaces.length > 0}
           hasProjectSelection={state.projectPath !== undefined}
           hasProfileFile={profileFileExists}

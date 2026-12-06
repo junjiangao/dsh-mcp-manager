@@ -50,12 +50,12 @@ describe('server editor', () => {
   it('shows the file scope of an edited server and keeps long keys readable', () => {
     const target = row()
     const { container } = render(
-      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable hasWorkspace hasProjectSelection={false}
+      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable connectorWritable hasWorkspace hasProjectSelection={false}
         t={t} onClose={noop} onSave={noop} />,
     )
     const select = container.querySelector<HTMLSelectElement>('select.dsh-mcp-target')
     expect(select?.value).toBe('user')
-    expect(Array.from(select?.options ?? []).map(option => option.value)).toEqual(['entry', 'project', 'profile', 'user'])
+    expect(Array.from(select?.options ?? []).map(option => option.value)).toEqual(['connector', 'entry', 'project', 'profile', 'user'])
     expect(screen.getByText('editor.secretHint')).toBeTruthy()
     expect(screen.getByText('editor.noProject')).toBeTruthy()
     const key = container.querySelector<HTMLInputElement>('.dsh-mcp-row-key input')
@@ -67,7 +67,7 @@ describe('server editor', () => {
     const target = row({ env: [] })
     const onSave = vi.fn()
     const { container } = render(
-      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable hasWorkspace hasProjectSelection={false}
+      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable connectorWritable hasWorkspace hasProjectSelection={false}
         t={t} onClose={noop} onSave={onSave} />,
     )
     const select = container.querySelector<HTMLSelectElement>('select.dsh-mcp-target')
@@ -81,7 +81,7 @@ describe('server editor', () => {
   it('renders its own dialog shell and keeps the actions outside the scrolling body', () => {
     const target = row()
     const { container } = render(
-      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable hasWorkspace hasProjectSelection={false}
+      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable connectorWritable hasWorkspace hasProjectSelection={false}
         t={t} onClose={noop} onSave={noop} />,
     )
     const dialog = container.querySelector('[role="dialog"]')
@@ -98,7 +98,7 @@ describe('server editor', () => {
     const target = row({ name: '' })
     const onSave = vi.fn()
     const { container } = render(
-      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable hasWorkspace hasProjectSelection={false}
+      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable connectorWritable hasWorkspace hasProjectSelection={false}
         t={t} onClose={noop} onSave={onSave} />,
     )
     fireEvent.click(screen.getByText('save'))
@@ -109,7 +109,7 @@ describe('server editor', () => {
 
   it('starts a new server on the official entry', () => {
     const { container } = render(
-      <ServerEditor row={undefined} draft={createDraft(undefined, 'entry')} busy={false} entryWritable hasWorkspace hasProjectSelection={false}
+      <ServerEditor row={undefined} draft={createDraft(undefined, 'entry')} busy={false} entryWritable connectorWritable hasWorkspace hasProjectSelection={false}
         t={t} onClose={noop} onSave={noop} />,
     )
     expect(container.querySelector<HTMLSelectElement>('select.dsh-mcp-target')?.value).toBe('entry')

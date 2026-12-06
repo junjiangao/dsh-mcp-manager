@@ -6,7 +6,7 @@ import type { Snapshot } from '../src/types.ts'
 import { createManagerStore, type ManagerStore } from '../src/client/manager-store.ts'
 import type { ManagerClientApi } from '../src/client/api.ts'
 import type { UpstreamFormFace } from '../src/client/entry-form.ts'
-import type { EntryServer, UpstreamConfig } from '../src/client/summary.ts'
+import type { EntryServer, ServerSummary, UpstreamConfig } from '../src/client/summary.ts'
 
 const t = (key: string, params?: Record<string, unknown>): string => params === undefined ? key : `${key}:${JSON.stringify(params)}`
 
@@ -22,10 +22,51 @@ function deferred<T>(): { readonly promise: Promise<T>; resolve(value: T): void;
 }
 
 interface StreamBox {
-  push(value: readonly unknown[]): void
+  push(value: unknown): void
 }
 
-function fakeContext(): { ctx: Context; box: StreamBox; emit(event: string): void; resetCount(): number } {
+interface ConnectorCalls {
+  saveServer: unknown[][]
+  removeServer: unknown[][]
+  setServerEnabled: unknown[][]
+}
+
+function streamBox(): { box: StreamBox; handle: unknown } {
+  let pending: ((value: IteratorResult<{ value: unknown; accept(): void }>) => void) | undefined
+  const queue: { value: unknown; accept(): void }[] = []
+  const box: StreamBox = {
+    push(value) {
+      const item = { value, accept: () => {} }
+      if (pending === undefined) queue.push(item)
+      else {
+        const accept = pending
+        pending = undefined
+        accept({ done: false, value: item })
+      }
+    },
+  }
+  const handle = {
+    [Symbol.asyncIterator]: () => ({
+      next: () => {
+        const item = queue.shift()
+        if (item !== undefined) return Promise.resolve({ done: false as const, value: item })
+        return new Promise<IteratorResult<{ value: unknown; accept(): void }>>((accept) => { pending = accept })
+      },
+      return: () => Promise.resolve({ done: true as const, value: undefined }),
+    }),
+    dispose: () => {},
+  }
+  return { box, handle }
+}
+
+function fakeContext(options: { connectors?: boolean } = {}): {
+  ctx: Context
+  box: StreamBox
+  connectorBox: StreamBox
+  connectorCalls: ConnectorCalls
+  emit(event: string): void
+  resetCount(): number
+} {
   const listeners = new Map<string, () => void>()
   let pending: ((value: IteratorResult<{ value: readonly unknown[]; accept(): void }>) => void) | undefined
   const queue: { value: readonly unknown[]; accept(): void }[] = []
@@ -51,13 +92,23 @@ function fakeContext(): { ctx: Context; box: StreamBox; emit(event: string): voi
     }),
     dispose: () => {},
   }
-  const remote = {
+  const connectors = streamBox()
+  const connectorCalls: ConnectorCalls = { saveServer: [], removeServer: [], setServerEnabled: [] }
+  const remote: Record<string, unknown> = {
     $stream: (options: { open(signal: AbortSignal): typeof handle }) => options.open(new AbortController().signal),
     mcpManager: {
       watch: () => handle,
       restart: async () => ({ ok: true }),
       probe: async () => ({ ok: true, value: { ok: true, toolNames: ['a'], truncated: false, durationMs: 3, closeConfirmed: true } }),
     },
+  }
+  if (options.connectors !== false) {
+    remote.connectors = {
+      watchServers: () => connectors.handle,
+      saveServer: async (...args: unknown[]) => { connectorCalls.saveServer.push(args) },
+      removeServer: async (...args: unknown[]) => { connectorCalls.removeServer.push(args) },
+      setServerEnabled: async (...args: unknown[]) => { connectorCalls.setServerEnabled.push(args) },
+    }
   }
   let resets = 0
   const ctx = {
@@ -72,6 +123,8 @@ function fakeContext(): { ctx: Context; box: StreamBox; emit(event: string): voi
   return {
     ctx,
     box,
+    connectorBox: connectors.box,
+    connectorCalls,
     emit: (event) => {
       const listener = listeners.get(event)
       if (listener === undefined) return
@@ -119,6 +172,18 @@ function apiWith(snap: () => Promise<Snapshot>): ManagerClientApi {
 let store: ManagerStore | undefined
 afterEach(() => { store?.dispose(); store = undefined; vi.useRealTimers() })
 
+const CONNECTOR_LIST = {
+  available: true,
+  revision: 'rev-1',
+  servers: [{ id: 'mcp-server-x', name: 'x', state: 'on', inherited: false, raw: { serverName: 'x', transport: 'stdio', command: 'node' } }],
+}
+
+function connectorRow(): ServerSummary {
+  return {
+    kind: 'connector', name: 'x', connector: { id: 'mcp-server-x', inherited: false, editable: true },
+  } as unknown as ServerSummary
+}
+
 describe('manager store', () => {
   it('loads the first snapshot and publishes the status stream', async () => {
     const fake = fakeContext()
@@ -155,6 +220,46 @@ describe('manager store', () => {
     await vi.waitFor(() => { expect(store?.state.getSnapshot().status).toBe('ready') })
     store.selectProject('/workspace')
     await vi.waitFor(() => { expect(api.snapshot).toHaveBeenCalledWith({ projectPath: '/workspace' }, expect.anything()) })
+  })
+
+  it('publishes the official connector rows', async () => {
+    const fake = fakeContext()
+    const forms = fakeForms()
+    store = createManagerStore(fake.ctx, apiWith(async () => snapshot()), forms.upstream, forms.own, t)
+    fake.connectorBox.push(CONNECTOR_LIST)
+    await vi.waitFor(() => { expect(store?.state.getSnapshot().connectors.servers).toHaveLength(1) })
+    expect(store.state.getSnapshot().connectors.revision).toBe('rev-1')
+  })
+
+  it('writes, switches, and removes a connector row through the official service', async () => {
+    const fake = fakeContext()
+    const forms = fakeForms()
+    store = createManagerStore(fake.ctx, apiWith(async () => snapshot()), forms.upstream, forms.own, t)
+    fake.connectorBox.push(CONNECTOR_LIST)
+    await vi.waitFor(() => { expect(store?.state.getSnapshot().connectors.revision).toBe('rev-1') })
+
+    const draft = { name: 'x', transport: 'stdio' as const, url: '', headers: [], command: 'node', args: [], env: [], cwd: '', auth: 'none' as const, token: '' as const, clientId: '', scope: '' }
+    await expect(store.saveConnector(draft, 'mcp-server-x')).resolves.toBe(true)
+    expect(fake.connectorCalls.saveServer[0]?.[0]).toMatchObject({ name: 'x', command: 'node' })
+    expect(fake.connectorCalls.saveServer[0]?.[1]).toBe('rev-1')
+    expect(fake.connectorCalls.saveServer[0]?.[2]).toBe('mcp-server-x')
+
+    await expect(store.setEnabled(connectorRow(), false)).resolves.toBe(true)
+    expect(fake.connectorCalls.setServerEnabled[0]).toEqual(['mcp-server-x', false, 'rev-1'])
+
+    await expect(store.removeServer(connectorRow())).resolves.toBe(true)
+    expect(fake.connectorCalls.removeServer[0]).toEqual(['mcp-server-x', 'rev-1'])
+  })
+
+  it('reports an error when the profile composes no connector service', async () => {
+    const fake = fakeContext({ connectors: false })
+    const forms = fakeForms()
+    store = createManagerStore(fake.ctx, apiWith(async () => snapshot()), forms.upstream, forms.own, t)
+    await vi.waitFor(() => { expect(store?.state.getSnapshot().status).toBe('ready') })
+    expect(store.state.getSnapshot().connectors.available).toBe(false)
+    const draft = { name: 'x', transport: 'stdio' as const, url: '', headers: [], command: 'node', args: [], env: [], cwd: '', auth: 'none' as const, token: '' as const, clientId: '', scope: '' }
+    await expect(store.saveConnector(draft)).resolves.toBe(false)
+    expect(store.state.getSnapshot().notice?.tone).toBe('error')
   })
 
   it('restarts through the official remote and reports it', async () => {

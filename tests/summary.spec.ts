@@ -43,7 +43,7 @@ describe('buildSummaries', () => {
   it('merges entry rows before file rows and attaches runtime and tools', () => {
     const rows = buildSummaries(snapshot, [managed('file-one', 'connected'), managed('entry-one', 'connecting')], {
       'entry-one': { transport: 'streamable-http', url: 'https://x.test', enabled: true },
-    }, { 'file-one': ['mcp__file-one__read'] }, true)
+    }, [], { 'file-one': ['mcp__file-one__read'] }, true)
     expect(rows.map(row => `${row.kind}:${row.name}`)).toEqual(['entry:entry-one', 'file:file-one'])
     expect(rows[0]?.tools.map(tool => tool.name)).toEqual(['mcp__entry-one__write'])
     expect(rows[0]?.runtime?.status.state).toBe('connecting')
@@ -52,19 +52,19 @@ describe('buildSummaries', () => {
   })
 
   it('flags a name defined both as an entry and in a file', () => {
-    const rows = buildSummaries(snapshot, [], { 'file-one': { command: 'node' } }, {}, true)
+    const rows = buildSummaries(snapshot, [], { 'file-one': { command: 'node' } }, [], {}, true)
     expect(rows.find(row => row.kind === 'file')?.conflict).toBe(true)
     expect(rows.find(row => row.kind === 'entry')?.conflict).toBe(true)
   })
 
   it('marks entry rows readonly when the official form refuses writes', () => {
-    const rows = buildSummaries(undefined, [], { a: { command: 'node' } }, {}, false)
+    const rows = buildSummaries(undefined, [], { a: { command: 'node' } }, [], {}, false)
     expect(rows[0]?.writable).toBe(false)
   })
 })
 
 describe('filters', () => {
-  const rows = buildSummaries(snapshot, [managed('file-one', 'connected')], { 'entry-one': { command: 'node' } }, {}, true)
+  const rows = buildSummaries(snapshot, [managed('file-one', 'connected')], { 'entry-one': { command: 'node' } }, [], {}, true)
   it('filters by source and search text', () => {
     expect(filterSummaries(rows, '', 'entry', 'all').map(row => row.name)).toEqual(['entry-one'])
     expect(filterSummaries(rows, 'write', 'all', 'all').map(row => row.name)).toEqual(['entry-one'])
@@ -103,7 +103,7 @@ describe('status copy', () => {
 
 describe('copy JSON', () => {
   it('renders the file entry shape without manager-only defaults', () => {
-    const rows = buildSummaries(snapshot, [], {}, {}, true)
+    const rows = buildSummaries(snapshot, [], {}, [], {}, true)
     expect(JSON.parse(rowToJson(rows[0] as never))).toEqual({ type: 'stdio', command: 'node', args: ['x'], env: { TOKEN: '' } })
   })
 })

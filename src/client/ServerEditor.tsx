@@ -15,6 +15,8 @@ export interface ServerEditorProps {
   readonly draft: ServerDraft
   readonly busy: boolean
   readonly entryWritable: boolean
+  /** Whether the profile composes the official Connectors service, so a connector row can be created. */
+  readonly connectorWritable: boolean
   readonly hasWorkspace: boolean
   readonly hasProjectSelection: boolean
   /** Whether this Host already has a profile-scope `mcp.json`; a missing file is not created. */
@@ -29,14 +31,16 @@ export function ServerEditor(props: ServerEditorProps) {
   const [draft, setDraft] = useState<ServerDraft>(props.draft)
   const [issues, setIssues] = useState<readonly DraftIssue[]>([])
   const editing = row !== undefined
-  const isFile = draft.target !== 'entry'
+  const isFile = draft.target !== 'entry' && draft.target !== 'connector'
+  const isConnector = draft.target === 'connector'
   const patch = (fields: Partial<ServerDraft>): void => { setDraft(current => ({ ...current, ...fields })) }
   const targetOptions = useMemo(() => ([
+    { value: 'connector' as DraftTarget, label: t('editor.targetConnector'), disabled: !props.connectorWritable, title: props.connectorWritable ? undefined : t('editor.noConnectorWrite') },
     { value: 'entry' as DraftTarget, label: t('editor.targetEntry'), disabled: !props.entryWritable, title: props.entryWritable ? undefined : t('editor.noEntryWrite') },
     { value: 'project' as DraftTarget, label: t('editor.targetProject'), disabled: !props.hasWorkspace || !props.hasProjectSelection, title: props.hasWorkspace ? undefined : t('editor.noWorkspace') },
     { value: 'profile' as DraftTarget, label: t('editor.targetProfile'), disabled: !props.hasProfileFile, title: props.hasProfileFile ? undefined : t('editor.noProfileFile') },
     { value: 'user' as DraftTarget, label: t('editor.targetUser') },
-  ]), [props.entryWritable, props.hasWorkspace, props.hasProjectSelection, props.hasProfileFile, t])
+  ]), [props.connectorWritable, props.entryWritable, props.hasWorkspace, props.hasProjectSelection, props.hasProfileFile, t])
 
   const submit = (): void => {
     const found = validateDraft(draft)
@@ -71,7 +75,9 @@ export function ServerEditor(props: ServerEditorProps) {
               <option key={option.value} value={option.value} disabled={option.disabled} title={option.title}>{option.label}</option>
             ))}
           </select>
-          <span className={cx('dsh-mcp-field-hint')}>{draft.target === 'entry' ? t('editor.targetHintEntry') : t('editor.targetHintFile')}</span>
+          <span className={cx('dsh-mcp-field-hint')}>
+            {isConnector ? t('editor.targetHintConnector') : draft.target === 'entry' ? t('editor.targetHintEntry') : t('editor.targetHintFile')}
+          </span>
           {!props.hasWorkspace
             ? <span className={cx('dsh-mcp-field-hint')}>{t('editor.noWorkspace')}</span>
             : !props.hasProjectSelection ? <span className={cx('dsh-mcp-field-hint')}>{t('editor.noProject')}</span> : null}
@@ -81,10 +87,10 @@ export function ServerEditor(props: ServerEditorProps) {
         <div className={cx('dsh-mcp-grid')}>
           <label className={cx('dsh-mcp-field')}>
             <span className={cx('dsh-mcp-field-label')}>{t('editor.name')}</span>
-            <Input className={cx(issues.includes('name') && 'dsh-mcp-input-invalid')} value={draft.name} placeholder="codebase-memory" spellCheck={false} disabled={props.busy}
+            <Input className={cx(issues.includes('name') && 'dsh-mcp-input-invalid')} value={draft.name} placeholder="codebase-memory" spellCheck={false} disabled={props.busy || (editing && isConnector)}
               aria-invalid={issues.includes('name')}
               onChange={(event) => { patch({ name: event.target.value }) }} />
-            <span className={cx('dsh-mcp-field-hint')}>{t('editor.nameHint')}</span>
+            <span className={cx('dsh-mcp-field-hint')}>{editing && isConnector ? t('editor.connectorRenameHint') : t('editor.nameHint')}</span>
           </label>
           <div className={cx('dsh-mcp-field')}>
             <span className={cx('dsh-mcp-field-label')}>{t('editor.transport')}</span>
@@ -151,12 +157,16 @@ export function ServerEditor(props: ServerEditorProps) {
               <MapRows
                 label={t('editor.headers')} rows={draft.headers} busy={props.busy} fileTarget={isFile} t={t}
                 onChange={(headers) => { patch({ headers }) }} />
-              <div className={cx('dsh-mcp-field')}>
-                <Checkbox checked={draft.oauthEnabled} label={t('editor.oauth')} disabled={props.busy}
-                  onChange={(oauthEnabled) => { patch({ oauthEnabled }) }} />
-                <span className={cx('dsh-mcp-field-hint')}>{t('editor.oauthHint')}</span>
-              </div>
-              {draft.oauthEnabled ? (
+              {isConnector
+                ? <span className={cx('dsh-mcp-field-hint')}>{t('editor.connectorAuthHint')}</span>
+                : (
+                  <div className={cx('dsh-mcp-field')}>
+                    <Checkbox checked={draft.oauthEnabled} label={t('editor.oauth')} disabled={props.busy}
+                      onChange={(oauthEnabled) => { patch({ oauthEnabled }) }} />
+                    <span className={cx('dsh-mcp-field-hint')}>{t('editor.oauthHint')}</span>
+                  </div>
+                )}
+              {draft.oauthEnabled && !isConnector ? (
                 <div className={cx('dsh-mcp-grid')}>
                   <label className={cx('dsh-mcp-field')}>
                     <span className={cx('dsh-mcp-field-label')}>{t('editor.credentialKey')}</span>
@@ -192,56 +202,62 @@ export function ServerEditor(props: ServerEditorProps) {
         <details className={cx('dsh-mcp-tools')}>
           <summary>{t('editor.advanced')}</summary>
           <div className={cx('dsh-mcp-tools-body')}>
-            <div className={cx('dsh-mcp-grid')}>
-              <label className={cx('dsh-mcp-field')}>
-                <span className={cx('dsh-mcp-field-label')}>{t('editor.startupTimeout')}</span>
-                <Input value={draft.startupTimeoutMs} inputMode="numeric" disabled={props.busy}
-                  onChange={(event) => { patch({ startupTimeoutMs: event.target.value }) }} />
-              </label>
-              <label className={cx('dsh-mcp-field')}>
-                <span className={cx('dsh-mcp-field-label')}>{t('editor.closeTimeout')}</span>
-                <Input value={draft.closeTimeoutMs} inputMode="numeric" disabled={props.busy}
-                  onChange={(event) => { patch({ closeTimeoutMs: event.target.value }) }} />
-              </label>
-              <label className={cx('dsh-mcp-field')}>
-                <span className={cx('dsh-mcp-field-label')}>{t('editor.toolCallTimeout')}</span>
-                <Input value={draft.toolCallTimeoutMs} inputMode="numeric" disabled={props.busy}
-                  onChange={(event) => { patch({ toolCallTimeoutMs: event.target.value }) }} />
-              </label>
-              <div className={cx('dsh-mcp-field')}>
-                <span className={cx('dsh-mcp-field-label')}>{t('editor.toolLoading')}</span>
-                <SegmentedControl id="dsh-mcp-tool-loading" label={t('editor.toolLoading')} value={draft.toolLoading}
-                  options={[
-                    { value: 'eager', label: t('editor.eager') },
-                    { value: 'on-demand', label: t('editor.onDemand') },
-                  ]}
-                  onChange={(toolLoading) => { patch({ toolLoading: toolLoading as ServerDraft['toolLoading'] }) }} disabled={props.busy} />
-                {draft.toolLoading === 'on-demand' ? <span className={cx('dsh-mcp-field-hint')}>{t('editor.onDemandHint')}</span> : null}
-              </div>
-            </div>
-            <div className={cx('dsh-mcp-field')}>
-              <Checkbox checked={draft.reconnectEnabled} label={t('editor.reconnectEnabled')} disabled={props.busy}
-                onChange={(reconnectEnabled) => { patch({ reconnectEnabled }) }} />
-            </div>
-            {draft.reconnectEnabled ? (
-              <div className={cx('dsh-mcp-grid')}>
-                <label className={cx('dsh-mcp-field')}>
-                  <span className={cx('dsh-mcp-field-label')}>{t('editor.initialDelay')}</span>
-                  <Input value={draft.reconnectInitial} inputMode="numeric" disabled={props.busy}
-                    onChange={(event) => { patch({ reconnectInitial: event.target.value }) }} />
-                </label>
-                <label className={cx('dsh-mcp-field')}>
-                  <span className={cx('dsh-mcp-field-label')}>{t('editor.maxDelay')}</span>
-                  <Input value={draft.reconnectMax} inputMode="numeric" disabled={props.busy}
-                    onChange={(event) => { patch({ reconnectMax: event.target.value }) }} />
-                </label>
-                <label className={cx('dsh-mcp-field')}>
-                  <span className={cx('dsh-mcp-field-label')}>{t('editor.maxAttempts')}</span>
-                  <Input value={draft.reconnectAttempts} inputMode="numeric" disabled={props.busy}
-                    onChange={(event) => { patch({ reconnectAttempts: event.target.value }) }} />
-                </label>
-              </div>
-            ) : null}
+            {isConnector
+              ? <p className={cx('dsh-mcp-note')}>{t('editor.connectorAdvancedHint')}</p>
+              : (
+                <>
+                <div className={cx('dsh-mcp-grid')}>
+                  <label className={cx('dsh-mcp-field')}>
+                    <span className={cx('dsh-mcp-field-label')}>{t('editor.startupTimeout')}</span>
+                    <Input value={draft.startupTimeoutMs} inputMode="numeric" disabled={props.busy}
+                      onChange={(event) => { patch({ startupTimeoutMs: event.target.value }) }} />
+                  </label>
+                  <label className={cx('dsh-mcp-field')}>
+                    <span className={cx('dsh-mcp-field-label')}>{t('editor.closeTimeout')}</span>
+                    <Input value={draft.closeTimeoutMs} inputMode="numeric" disabled={props.busy}
+                      onChange={(event) => { patch({ closeTimeoutMs: event.target.value }) }} />
+                  </label>
+                  <label className={cx('dsh-mcp-field')}>
+                    <span className={cx('dsh-mcp-field-label')}>{t('editor.toolCallTimeout')}</span>
+                    <Input value={draft.toolCallTimeoutMs} inputMode="numeric" disabled={props.busy}
+                      onChange={(event) => { patch({ toolCallTimeoutMs: event.target.value }) }} />
+                  </label>
+                  <div className={cx('dsh-mcp-field')}>
+                    <span className={cx('dsh-mcp-field-label')}>{t('editor.toolLoading')}</span>
+                    <SegmentedControl id="dsh-mcp-tool-loading" label={t('editor.toolLoading')} value={draft.toolLoading}
+                      options={[
+                        { value: 'eager', label: t('editor.eager') },
+                        { value: 'on-demand', label: t('editor.onDemand') },
+                      ]}
+                      onChange={(toolLoading) => { patch({ toolLoading: toolLoading as ServerDraft['toolLoading'] }) }} disabled={props.busy} />
+                    {draft.toolLoading === 'on-demand' ? <span className={cx('dsh-mcp-field-hint')}>{t('editor.onDemandHint')}</span> : null}
+                  </div>
+                </div>
+                <div className={cx('dsh-mcp-field')}>
+                  <Checkbox checked={draft.reconnectEnabled} label={t('editor.reconnectEnabled')} disabled={props.busy}
+                    onChange={(reconnectEnabled) => { patch({ reconnectEnabled }) }} />
+                </div>
+                {draft.reconnectEnabled ? (
+                  <div className={cx('dsh-mcp-grid')}>
+                    <label className={cx('dsh-mcp-field')}>
+                      <span className={cx('dsh-mcp-field-label')}>{t('editor.initialDelay')}</span>
+                      <Input value={draft.reconnectInitial} inputMode="numeric" disabled={props.busy}
+                        onChange={(event) => { patch({ reconnectInitial: event.target.value }) }} />
+                    </label>
+                    <label className={cx('dsh-mcp-field')}>
+                      <span className={cx('dsh-mcp-field-label')}>{t('editor.maxDelay')}</span>
+                      <Input value={draft.reconnectMax} inputMode="numeric" disabled={props.busy}
+                        onChange={(event) => { patch({ reconnectMax: event.target.value }) }} />
+                    </label>
+                    <label className={cx('dsh-mcp-field')}>
+                      <span className={cx('dsh-mcp-field-label')}>{t('editor.maxAttempts')}</span>
+                      <Input value={draft.reconnectAttempts} inputMode="numeric" disabled={props.busy}
+                        onChange={(event) => { patch({ reconnectAttempts: event.target.value }) }} />
+                    </label>
+                  </div>
+                ) : null}
+                </>
+              )}
           </div>
         </details>
 

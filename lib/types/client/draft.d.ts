@@ -1,14 +1,17 @@
 /** The editor's form model: strings in, a validated patch or entry out. */
 import type { McpScope, ServerPatch, ServerTransport, ToolLoading } from '../types.ts';
+import type { ConnectorDraft } from './connector.ts';
 import type { EntryServer, MapRow, ServerSummary } from './summary.ts';
-export type DraftTarget = 'entry' | McpScope;
+export type DraftTarget = 'connector' | 'entry' | McpScope;
 export interface DraftRow {
     key: string;
     value: string;
-    /** Store the value as sensitive (file targets only). */
+    /** Store the value as sensitive (file and connector targets). */
     secret: boolean;
     /** A value exists on disk but the browser only sees its masked projection. */
     configured: boolean;
+    /** The credential reference an official connector row keeps for this value. */
+    ref?: string;
 }
 export interface ServerDraft {
     target: DraftTarget;
@@ -46,10 +49,22 @@ export type DraftIssue = 'name' | 'command' | 'url' | 'timeout' | 'envKey' | 'cr
 export declare function createDraft(row: ServerSummary | undefined, defaultTarget?: DraftTarget): ServerDraft;
 /** Field-level issues in display order; empty means the draft is writable. */
 export declare function validateDraft(draft: ServerDraft): DraftIssue[];
+/** Whether the target writes an official connector row through the `connectors` Remote. */
+export declare function isConnectorTarget(target: DraftTarget): target is 'connector';
 /** Whether the target writes to the official manager's entry form. */
 export declare function isEntryTarget(target: DraftTarget): target is 'entry';
-/** The scope a file target writes to. */
+/** The scope a file target writes to; the official targets both name the profile. */
 export declare function scopeOf(target: DraftTarget): McpScope;
+/**
+ * Build the official form's draft for a connector target.
+ *
+ * The panel writes no authorization: a token or OAuth grant belongs to the
+ * official page, which stores the secret and names the grant. A row that holds
+ * either is not offered for editing here.
+ * @param draft - a draft that passed {@link validateDraft}.
+ * @returns the draft `connectors.saveServer` takes.
+ */
+export declare function connectorFromDraft(draft: ServerDraft): ConnectorDraft;
 /**
  * Build the RPC patch for a file target.
  * @param draft - a draft that passed {@link validateDraft}.

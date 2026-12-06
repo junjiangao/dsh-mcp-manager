@@ -20,6 +20,7 @@ import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager'
 import type { McpProbeResult } from '@deepseek-ai/dsh-mcp-client/types'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ManagedServerView, McpScope, ServerPatch, Snapshot } from '../types.ts'
+import { NO_CONNECTORS, type ConnectorDraft, type ConnectorList } from './connector.ts'
 import type { ManagerClientApi } from './api.ts'
 import type { FormState, OwnFormFace, UpstreamFormFace } from './entry-form.ts'
 import type { EntryServer, ServerSummary, UpstreamConfig } from './summary.ts'
@@ -49,6 +50,14 @@ interface McpManagerRemote {
   probe(name: string, signal?: AbortSignal): Promise<RemoteResultLike<McpProbeResult>>
 }
 
+/** The official Connectors service, whose rows this panel also shows and writes. */
+interface ConnectorRemote {
+  watchServers(signal: AbortSignal): StreamHandle<ConnectorList>
+  saveServer(draft: ConnectorDraft, revision: string, id?: string): Promise<unknown>
+  removeServer(id: string, revision: string): Promise<unknown>
+  setServerEnabled(id: string, enabled: boolean, revision: string): Promise<unknown>
+}
+
 interface StreamFactory {
   $stream<T>(options: {
     readonly name: string
@@ -57,6 +66,7 @@ interface StreamFactory {
     readonly carrierFailed: () => void
   }): StreamHandle<T>
   readonly mcpManager: McpManagerRemote
+  readonly connectors?: ConnectorRemote | undefined
 }
 
 export interface ManagerNotice {
@@ -84,6 +94,10 @@ export interface ManagerView {
   notice: ManagerNotice | undefined
   /** The official manager's live list, or the last list received. */
   managed: readonly McpManagedServerView[]
+  /** The official Connectors tab's rows: the same servers `插件 → 连接器` lists. */
+  connectors: ConnectorList
+  /** The connector stream's carrier failed; the page keeps the last list. */
+  connectorsFailed: boolean
   /** The status stream's carrier failed; the page keeps the last list. */
   streamFailed: boolean
   /** The official `mcp-manager` entry form. */
@@ -103,6 +117,7 @@ export interface ManagerStore {
   notify(text: string, tone?: ManagerNotice['tone']): void
   clearNotice(): void
   upsertServer(request: { readonly scope: McpScope; readonly server: ServerPatch }): Promise<boolean>
+  saveConnector(draft: ConnectorDraft, id?: string): Promise<boolean>
   removeServer(row: ServerSummary): Promise<boolean>
   setEnabled(row: ServerSummary, enabled: boolean): Promise<boolean>
   restart(name: string): Promise<boolean>
@@ -137,6 +152,8 @@ export function createManagerStore(
     busy: false,
     notice: undefined,
     managed: [],
+    connectors: NO_CONNECTORS,
+    connectorsFailed: false,
     streamFailed: false,
     upstream: upstream.snapshot(),
     own: own.snapshot(),
@@ -150,6 +167,9 @@ export function createManagerStore(
   let stream: StreamHandle<readonly McpManagedServerView[]> | undefined
   let streamAbort: AbortController | undefined
   let observing: Promise<void> | undefined
+  let connectorStream: StreamHandle<ConnectorList> | undefined
+  let connectorAbort: AbortController | undefined
+  let connectorObserving: Promise<void> | undefined
   const disposers: (() => void)[] = []
   const t = translate
 
@@ -228,10 +248,85 @@ export function createManagerStore(
     })()
   }
 
+  const disposeConnectors = (): void => {
+    try { connectorStream?.dispose?.() } catch { /* teardown is best effort */ }
+    connectorStream = undefined
+    try { connectorAbort?.abort() } catch { /* already gone */ }
+    connectorAbort = undefined
+  }
+
+  /**
+   * Follow the official Connectors tab's rows.
+   *
+   * The service mounts its Remote only while the Connectors bundle is composed,
+   * so a profile without it reports an unavailable list and the panel keeps
+   * writing file scopes instead of offering a target that cannot work.
+   */
+  const openConnectorStream = (): void => {
+    if (disposed) return
+    disposeConnectors()
+    const remote = (ctx.remote as unknown as StreamFactory)
+    let connectors: ConnectorRemote | undefined
+    try { connectors = remote.connectors } catch { connectors = undefined }
+    if (connectors === undefined) {
+      patch((draft) => { draft.connectors = NO_CONNECTORS })
+      return
+    }
+    const controller = new AbortController()
+    connectorAbort = controller
+    try {
+      const handle = remote.$stream<ConnectorList>({
+        name: 'official connector rows',
+        open: signal => connectors.watchServers(signal),
+        ended: () => new Error('official connector rows stream ended'),
+        carrierFailed: () => {
+          if (!disposed) patch((draft) => { draft.connectorsFailed = true })
+        },
+      })
+      connectorStream = handle
+      connectorObserving = (async () => {
+        try {
+          for await (const item of handle) {
+            if (disposed) return
+            patch((draft) => {
+              draft.connectors = item.value
+              draft.connectorsFailed = false
+            })
+            item.accept()
+          }
+        } catch {
+          if (!disposed) patch((draft) => { draft.connectorsFailed = true })
+        }
+      })()
+    } catch {
+      patch((draft) => { draft.connectors = NO_CONNECTORS })
+    }
+  }
+
+  const connectorRemote = (): { remote: ConnectorRemote; revision: string } => {
+    const remote = (ctx.remote as unknown as StreamFactory).connectors
+    const revision = state.getSnapshot().connectors.revision
+    if (remote === undefined || revision === undefined) throw new Error(t('error.connectors'))
+    return { remote, revision }
+  }
+
+  /**
+   * The Connectors bundle mounts its Remote during its own `apply`, which may
+   * run after this panel. Until a list arrives, every poll looks again, so a
+   * page opened first starts following the rows once the Remote exists.
+   */
+  const ensureConnectors = (): void => {
+    if (disposed || state.getSnapshot().connectors.available) return
+    let connectors: ConnectorRemote | undefined
+    try { connectors = (ctx.remote as unknown as StreamFactory).connectors } catch { connectors = undefined }
+    if (connectors !== undefined) openConnectorStream()
+  }
+
   const startPolling = (): void => {
     if (pollTimer !== undefined) return
     pollTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      ensureConnectors()
       requestRefresh()
     }, POLL_INTERVAL_MS)
   }
@@ -261,6 +356,7 @@ export function createManagerStore(
   const onReset = (): void => {
     requestRefresh()
     openStream()
+    openConnectorStream()
   }
   disposers.push(ctx.on('connection/reset', onReset))
   const onVisibility = (): void => {
@@ -272,6 +368,7 @@ export function createManagerStore(
   })
 
   openStream()
+  openConnectorStream()
   requestRefresh()
   startPolling()
 
@@ -292,7 +389,23 @@ export function createManagerStore(
       async () => { await api.upsertServer({ scope: request.scope, server: request.server, ...currentProject(state) }) },
       t('notice.saved', { name: request.server.id }),
     ),
+    saveConnector: (draft, id) => applyOperation(
+      async () => {
+        const { remote, revision } = connectorRemote()
+        await remote.saveServer(draft, revision, id)
+      },
+      t('notice.saved', { name: draft.name }),
+    ),
     removeServer: row => {
+      if (row.kind === 'connector') {
+        return applyOperation(
+          async () => {
+            const { remote, revision } = connectorRemote()
+            await remote.removeServer(row.connector?.id ?? row.name, revision)
+          },
+          t('notice.deleted', { name: row.name }),
+        )
+      }
       if (row.kind === 'entry') return store.removeEntry(row.name)
       return applyOperation(
         async () => { await api.removeServer({ id: row.name, ...currentProject(state) }) },
@@ -300,6 +413,15 @@ export function createManagerStore(
       )
     },
     setEnabled: (row, enabled) => {
+      if (row.kind === 'connector') {
+        return applyOperation(
+          async () => {
+            const { remote, revision } = connectorRemote()
+            await remote.setServerEnabled(row.connector?.id ?? row.name, enabled, revision)
+          },
+          t(enabled ? 'notice.enabled' : 'notice.disabled', { name: row.name }),
+        )
+      }
       if (row.kind === 'entry') return store.setEntryEnabled(row.name, enabled)
       return applyOperation(
         async () => { await api.setServerEnabled({ id: row.name, enabled, ...currentProject(state) }) },
@@ -369,7 +491,9 @@ export function createManagerStore(
       pollTimer = undefined
       for (const dispose of disposers.splice(0)) dispose()
       disposeStream()
+      disposeConnectors()
       void observing
+      void connectorObserving
     },
   }
   return store

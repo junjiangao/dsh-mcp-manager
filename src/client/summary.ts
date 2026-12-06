@@ -1,6 +1,7 @@
 /** Merge the three data sources (file snapshot, official manager stream, entry form) into one row model. */
 
 import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager'
+import { connectorEditable, connectorFields, connectorRemovable, type ConnectorRow, type ConnectorView } from './connector.ts'
 import { DEFAULT_CLOSE_TIMEOUT_MS, DEFAULT_RECONNECT, DEFAULT_STARTUP_TIMEOUT_MS, DEFAULT_TOOL_CALL_TIMEOUT_MS } from '../server-config.ts'
 import type {
   ManagedServerView, ManagedToolView, McpScope, OAuthPolicy, ReconnectPolicy, RegistrationView, SecretState, ServerTemplates,
@@ -35,11 +36,23 @@ export interface MapRow {
   readonly key: string
   readonly value?: string
   readonly state?: SecretState
+  /** The credential reference a stored official-row value keeps. */
+  readonly ref?: string
+}
+
+/** What the panel needs to change an official connector row through its own service. */
+export interface ConnectorRef {
+  /** The patch row id, which names the row in a change. */
+  readonly id: string
+  /** Whether a bundle adds the row, so it cannot be removed here. */
+  readonly inherited: boolean
+  /** Whether the panel can rewrite the row; an OAuth or bearer row stays with the official page. */
+  readonly editable: boolean
 }
 
 export interface ServerSummary {
   readonly name: string
-  readonly kind: 'entry' | 'file'
+  readonly kind: 'entry' | 'file' | 'connector'
   readonly label: string
   readonly enabled: boolean
   readonly transport: ServerTransport
@@ -67,11 +80,12 @@ export interface ServerSummary {
   readonly disabledTools: readonly string[]
   readonly entry?: EntryServer
   readonly file?: ManagedServerView
+  readonly connector?: ConnectorRef
   /** The name exists both as an official config entry and in a file. */
   readonly conflict: boolean
 }
 
-export type SourceFilter = 'all' | 'entry' | 'file'
+export type SourceFilter = 'all' | 'connector' | 'entry' | 'file'
 export type StatusFilter = 'all' | 'connected' | 'busy' | 'attention' | 'disabled' | 'unknown'
 
 /**
@@ -87,6 +101,7 @@ export function buildSummaries(
   snapshot: Snapshot | undefined,
   managed: readonly McpManagedServerView[],
   entryServers: Readonly<Record<string, EntryServer>>,
+  connectors: readonly ConnectorView[],
   disabledTools: Readonly<Record<string, readonly string[]>>,
   entryWritable: boolean,
 ): ServerSummary[] {
@@ -100,14 +115,28 @@ export function buildSummaries(
   }
   const fileNames = new Set(fileServers.map(server => server.id))
   const entryNames = new Set(Object.keys(entryServers))
+  const connectorNames = new Set(connectors.map(view => view.name))
 
   const rows: ServerSummary[] = []
+  for (const view of [...connectors].sort((left, right) => left.name.localeCompare(right.name))) {
+    const runtime = runtimes.get(view.name)
+    rows.push(connectorSummary(
+      view,
+      runtime,
+      toolsByServer.get(view.name) ?? [],
+      disabledTools[view.name] ?? [],
+      fileNames.has(view.name) || entryNames.has(view.name),
+    ))
+  }
   for (const name of [...entryNames].sort((left, right) => left.localeCompare(right))) {
     const entry = entryServers[name] ?? {}
     rows.push(entrySummary(name, entry, runtimes.get(name), toolsByServer.get(name) ?? [], disabledTools[name] ?? [], entryWritable, fileNames.has(name)))
   }
   for (const server of fileServers) {
-    rows.push(fileSummary(server, runtimes.get(server.id), toolsByServer.get(server.id) ?? [], disabledTools[server.id] ?? [], entryNames.has(server.id)))
+    rows.push(fileSummary(
+      server, runtimes.get(server.id), toolsByServer.get(server.id) ?? [], disabledTools[server.id] ?? [],
+      entryNames.has(server.id) || connectorNames.has(server.id),
+    ))
   }
   return rows
 }
@@ -149,6 +178,59 @@ function entrySummary(
     entry,
     conflict,
   }
+}
+
+function connectorSummary(
+  view: ConnectorView,
+  runtime: McpManagedServerView | undefined,
+  tools: readonly ManagedToolView[],
+  disabled: readonly string[],
+  conflict: boolean,
+): ServerSummary {
+  const fields = connectorFields(view.raw)
+  const reconnect = fields.reconnect ?? {}
+  return {
+    name: view.name,
+    kind: 'connector',
+    label: view.name,
+    enabled: view.state !== 'off',
+    transport: fields.transport,
+    writable: true,
+    compat: false,
+    shadowed: [],
+    command: fields.command,
+    args: [...fields.args],
+    cwd: fields.cwd,
+    url: fields.url,
+    env: connectorMapRows(fields.env),
+    headers: connectorMapRows(fields.headers),
+    toolCallTimeoutMs: fields.toolCallTimeoutMs ?? DEFAULT_TOOL_CALL_TIMEOUT_MS,
+    startupTimeoutMs: fields.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS,
+    closeTimeoutMs: fields.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS,
+    reconnect: {
+      enabled: reconnect.enabled ?? DEFAULT_RECONNECT.enabled,
+      initialDelayMs: reconnect.initialDelayMs ?? DEFAULT_RECONNECT.initialDelayMs,
+      maxDelayMs: reconnect.maxDelayMs ?? DEFAULT_RECONNECT.maxDelayMs,
+      maxAttempts: reconnect.maxAttempts ?? DEFAULT_RECONNECT.maxAttempts,
+    },
+    toolLoading: fields.toolLoading === 'on-demand' ? 'on-demand' : 'eager',
+    ...runtime === undefined ? {} : { runtime },
+    tools,
+    disabledTools: disabled,
+    connector: {
+      id: view.id,
+      inherited: !connectorRemovable(view),
+      editable: connectorEditable(view),
+    },
+    conflict,
+  }
+}
+
+/** Render the official form's rows: a stored secret shows as configured, never as its reference. */
+function connectorMapRows(rows: readonly ConnectorRow[]): MapRow[] {
+  return rows.map(row => row.secret && row.value === ''
+    ? { key: row.key, state: { set: true, sensitive: true, template: false, credential: true }, ref: row.ref }
+    : { key: row.key, value: row.value })
 }
 
 function fileSummary(
