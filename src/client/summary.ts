@@ -1,8 +1,8 @@
 /** Merge the three data sources (file snapshot, official manager stream, entry form) into one row model. */
 
 import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager'
-import { connectorEditable, connectorFields, connectorRemovable, type ConnectorRow, type ConnectorView } from './connector.ts'
-import { DEFAULT_CLOSE_TIMEOUT_MS, DEFAULT_RECONNECT, DEFAULT_STARTUP_TIMEOUT_MS, DEFAULT_TOOL_CALL_TIMEOUT_MS } from '../server-config.ts'
+import { connectorEditable, connectorFields, connectorRemovable, type AuthKind, type ConnectorRow, type ConnectorView } from './connector.ts'
+import { DEFAULT_CLOSE_TIMEOUT_MS, DEFAULT_OAUTH_AUTHORIZATION_TIMEOUT_MS, DEFAULT_OAUTH_REQUEST_TIMEOUT_MS, DEFAULT_RECONNECT, DEFAULT_STARTUP_TIMEOUT_MS, DEFAULT_TOOL_CALL_TIMEOUT_MS } from '../server-config.ts'
 import type {
   ManagedServerView, ManagedToolView, McpScope, OAuthPolicy, ReconnectPolicy, RegistrationView, SecretState, ServerTemplates,
   ServerTransport, Snapshot, ToolLoading,
@@ -81,6 +81,10 @@ export interface ServerSummary {
   readonly entry?: EntryServer
   readonly file?: ManagedServerView
   readonly connector?: ConnectorRef
+  readonly auth?: AuthKind
+  readonly tokenRef?: string
+  readonly unreadable?: boolean
+  readonly rowError?: string
   /** The name exists both as an official config entry and in a file. */
   readonly conflict: boolean
 }
@@ -189,13 +193,22 @@ function connectorSummary(
 ): ServerSummary {
   const fields = connectorFields(view.raw)
   const reconnect = fields.reconnect ?? {}
+  const oauth: OAuthPolicy | undefined = fields.oauth
+    ? {
+      credentialKey: fields.credentialKey ?? `mcp-client/${view.name}`,
+      requestTimeoutMs: DEFAULT_OAUTH_REQUEST_TIMEOUT_MS,
+      authorizationTimeoutMs: DEFAULT_OAUTH_AUTHORIZATION_TIMEOUT_MS,
+      ...fields.clientId === '' ? {} : { clientId: fields.clientId },
+      ...fields.scope === '' ? {} : { scope: fields.scope },
+    }
+    : undefined
   return {
     name: view.name,
     kind: 'connector',
     label: view.name,
     enabled: view.state !== 'off',
     transport: fields.transport,
-    writable: true,
+    writable: view.raw !== undefined,
     compat: false,
     shadowed: [],
     command: fields.command,
@@ -214,6 +227,11 @@ function connectorSummary(
       maxAttempts: reconnect.maxAttempts ?? DEFAULT_RECONNECT.maxAttempts,
     },
     toolLoading: fields.toolLoading === 'on-demand' ? 'on-demand' : 'eager',
+    ...oauth === undefined ? {} : { oauth },
+    auth: fields.auth,
+    ...fields.tokenRef === undefined ? {} : { tokenRef: fields.tokenRef },
+    unreadable: view.raw === undefined,
+    ...view.state === 'failed' && view.error !== undefined ? { rowError: view.error } : {},
     ...runtime === undefined ? {} : { runtime },
     tools,
     disabledTools: disabled,

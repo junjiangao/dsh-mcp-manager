@@ -18,7 +18,7 @@ import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager';
 import type { McpProbeResult } from '@deepseek-ai/dsh-mcp-client/types';
 import { type SnapshotStore } from '@deepseek-ai/dsh-client-store';
 import type { McpScope, ServerPatch, Snapshot } from '../types.ts';
-import { type ConnectorDraft, type ConnectorList } from './connector.ts';
+import { type ConnectorDraft, type ConnectorList, type ImportPick, type ImportResult, type ImportSource } from './connector.ts';
 import type { ManagerClientApi } from './api.ts';
 import type { FormState, OwnFormFace, UpstreamFormFace } from './entry-form.ts';
 import type { EntryServer, ServerSummary, UpstreamConfig } from './summary.ts';
@@ -75,6 +75,8 @@ export interface ManagerStore {
         readonly server: ServerPatch;
     }): Promise<boolean>;
     saveConnector(draft: ConnectorDraft, id?: string): Promise<boolean>;
+    scanImports(): Promise<readonly ImportSource[]>;
+    importServers(picks: readonly ImportPick[]): Promise<readonly ImportResult[]>;
     removeServer(row: ServerSummary): Promise<boolean>;
     setEnabled(row: ServerSummary, enabled: boolean): Promise<boolean>;
     restart(name: string): Promise<boolean>;

@@ -6,9 +6,9 @@ DeepSeek Harness 的 MCP 控制面板。插件在**设置 → MCP** 增加一个
 - 旧式 `mcp-manager.servers` 配置条目（`ctx.mcpManager`）；
 - 项目、配置（profile）、用户三级 `mcp.json` 文件。
 
-页面显示官方管理器上报的实时状态，并支持重启、探测、启停服务，以及按 agent 开关单个 MCP 工具；授权区直接复用官方连接器账号组件。
+页面显示官方管理器上报的实时状态，直接复用官方连接器账号组件，并与官方「连接器」页能力与 UI 对齐（支持从 Codex、Claude Code、Kimi Code、ZCode 一键导入 MCP 服务器、Bearer 令牌与 OAuth 认证、本地命令运行风险确认），同时保留重启、探测、启停服务、多级 `mcp.json` 管理以及按 agent 开关单个 MCP 工具。
 
-需要 DSH `>=0.2.3-alpha.2 <0.3.0`（由 `engines.dsh` 声明）。授权区、按 agent 的工具注册表和配置表单 revision 防护都按运行中 Host 实际提供的能力降级：低于 `0.2.3-alpha.4` 的 0.2.3 alpha 仍能管理服务，只是页面会提示授权区不可用，不会报错。
+需要 DSH `>=0.3.0-rc.3 <0.4.0`（由 `engines.dsh` 声明）。
 
 ## 安装
 

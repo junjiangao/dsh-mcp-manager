@@ -20,7 +20,9 @@ import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager'
 import type { McpProbeResult } from '@deepseek-ai/dsh-mcp-client/types'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ManagedServerView, McpScope, ServerPatch, Snapshot } from '../types.ts'
-import { NO_CONNECTORS, type ConnectorDraft, type ConnectorList } from './connector.ts'
+import {
+  NO_CONNECTORS, type ConnectorDraft, type ConnectorList, type ImportPick, type ImportResult, type ImportSource,
+} from './connector.ts'
 import type { ManagerClientApi } from './api.ts'
 import type { FormState, OwnFormFace, UpstreamFormFace } from './entry-form.ts'
 import type { EntryServer, ServerSummary, UpstreamConfig } from './summary.ts'
@@ -56,6 +58,8 @@ interface ConnectorRemote {
   saveServer(draft: ConnectorDraft, revision: string, id?: string): Promise<unknown>
   removeServer(id: string, revision: string): Promise<unknown>
   setServerEnabled(id: string, enabled: boolean, revision: string): Promise<unknown>
+  scanImports?(): Promise<unknown>
+  importServers?(picks: readonly ImportPick[]): Promise<unknown>
 }
 
 interface StreamFactory {
@@ -118,6 +122,8 @@ export interface ManagerStore {
   clearNotice(): void
   upsertServer(request: { readonly scope: McpScope; readonly server: ServerPatch }): Promise<boolean>
   saveConnector(draft: ConnectorDraft, id?: string): Promise<boolean>
+  scanImports(): Promise<readonly ImportSource[]>
+  importServers(picks: readonly ImportPick[]): Promise<readonly ImportResult[]>
   removeServer(row: ServerSummary): Promise<boolean>
   setEnabled(row: ServerSummary, enabled: boolean): Promise<boolean>
   restart(name: string): Promise<boolean>
@@ -462,6 +468,28 @@ export function createManagerStore(
       async () => { if (!(await upstream.setServer(name, entry))) throw new Error(t('editor.conflict')) },
       t('notice.saved', { name }),
     ),
+    scanImports: async () => {
+      const remote = (ctx.remote as unknown as StreamFactory).connectors
+      if (remote?.scanImports === undefined) throw new Error(t('error.importUnavailable'))
+      const result = await remote.scanImports()
+      if (isRemoteResult<readonly ImportSource[]>(result)) {
+        if (!result.ok || result.value === undefined) throw new Error(remoteErrorText(result))
+        return result.value
+      }
+      return result as readonly ImportSource[]
+    },
+    importServers: async (picks) => {
+      const remote = (ctx.remote as unknown as StreamFactory).connectors
+      if (remote?.importServers === undefined) throw new Error(t('error.importUnavailable'))
+      const result = await remote.importServers(picks)
+      if (isRemoteResult<readonly ImportResult[]>(result)) {
+        if (!result.ok || result.value === undefined) throw new Error(remoteErrorText(result))
+        requestRefresh()
+        return result.value
+      }
+      requestRefresh()
+      return result as readonly ImportResult[]
+    },
     removeEntry: name => applyOperation(
       async () => { if (!(await upstream.removeServer(name))) throw new Error(t('editor.conflict')) },
       t('notice.deleted', { name }),
@@ -503,6 +531,10 @@ export function createManagerStore(
 function currentProject(state: SnapshotStore<ManagerView>): { projectPath?: string } {
   const projectPath = state.getSnapshot().projectPath
   return projectPath === undefined ? {} : { projectPath }
+}
+
+function isRemoteResult<T>(value: unknown): value is RemoteResultLike<T> {
+  return typeof value === 'object' && value !== null && 'ok' in value && typeof (value as { ok: unknown }).ok === 'boolean'
 }
 
 function remoteErrorText(result: RemoteResultLike<unknown>): string {

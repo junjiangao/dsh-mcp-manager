@@ -1,7 +1,7 @@
 /** The probe dialog: one throwaway connection that reports what the server advertises. */
 
 import { useEffect, useRef, useState } from 'react'
-import { Button, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { McpProbeResult } from '@deepseek-ai/dsh-mcp-client/types'
 import type { McpLocaleKey } from './locales.ts'
 import { cx } from './panel-css.ts'

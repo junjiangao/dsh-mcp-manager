@@ -19,7 +19,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   resolve: {
     alias: {
-      '@deepseek-ai/dsh-client-ui-primitives': fileURLToPath(new URL('./tests/stubs/ui-primitives.tsx', import.meta.url)),
+      '@deepseek-ai/dsh-client-ui-primitives/client': fileURLToPath(new URL('./tests/stubs/ui-primitives.tsx', import.meta.url)),
     },
   },
 })

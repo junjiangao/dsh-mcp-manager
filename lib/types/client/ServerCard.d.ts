@@ -1,4 +1,4 @@
-/** One server row: identity, source, live status, actions, and the tool policy. */
+/** One server row: official connector visual layout + official account section + enhanced runtime controls. */
 import type { ReactNode } from 'react';
 import type { McpLocaleKey } from './locales.ts';
 import type { ServerSummary } from './summary.ts';

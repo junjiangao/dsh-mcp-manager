@@ -1,6 +1,6 @@
 /** Merge the three data sources (file snapshot, official manager stream, entry form) into one row model. */
 import type { McpManagedServerView } from '@deepseek-ai/dsh-mcp-manager';
-import { type ConnectorView } from './connector.ts';
+import { type AuthKind, type ConnectorView } from './connector.ts';
 import type { ManagedServerView, ManagedToolView, McpScope, OAuthPolicy, ReconnectPolicy, RegistrationView, SecretState, ServerTemplates, ServerTransport, Snapshot, ToolLoading } from '../types.ts';
 /** One server as stored in the official `mcp-manager.servers` map; every field is optional. */
 export interface EntryServer {
@@ -71,6 +71,10 @@ export interface ServerSummary {
     readonly entry?: EntryServer;
     readonly file?: ManagedServerView;
     readonly connector?: ConnectorRef;
+    readonly auth?: AuthKind;
+    readonly tokenRef?: string;
+    readonly unreadable?: boolean;
+    readonly rowError?: string;
     /** The name exists both as an official config entry and in a file. */
     readonly conflict: boolean;
 }

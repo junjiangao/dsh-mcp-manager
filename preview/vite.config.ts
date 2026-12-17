@@ -16,7 +16,7 @@ export default defineConfig({
   cacheDir: fileURLToPath(new URL('../.vite-preview-cache', import.meta.url)),
   resolve: {
     alias: {
-      '@deepseek-ai/dsh-client-ui-primitives': fileURLToPath(new URL('../tests/stubs/ui-primitives.tsx', import.meta.url)),
+      '@deepseek-ai/dsh-client-ui-primitives/client': fileURLToPath(new URL('../tests/stubs/ui-primitives.tsx', import.meta.url)),
     },
   },
   esbuild: { jsx: 'automatic' },

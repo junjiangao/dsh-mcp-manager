@@ -1,11 +1,11 @@
-/** One server row: identity, source, live status, actions, and the tool policy. */
+/** One server row: official connector visual layout + official account section + enhanced runtime controls. */
 
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  Button, IconCloseOutlineRegular, IconCopyOutlineRegular, IconEditOutlineRegular, IconPlayOutlineRegular,
-  IconRefreshOutlineRegular, Input, StateDot, Switch, Tag,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+  Button, IconCopyOutlineRegular, IconEditOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular,
+  IconSettingsOutlineRegular, IconTrashOutlineRegular, Input, PluginArtworkDefault, StateDot, Switch, Tag, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { McpLocaleKey } from './locales.ts'
 import { cx } from './panel-css.ts'
 import { describeStatus } from './status.ts'
@@ -30,6 +30,15 @@ export interface ServerCardProps {
   readonly onCopy: (row: ServerSummary) => void
 }
 
+function targetSummary(row: ServerSummary, t: ServerCardProps['t']): string {
+  if (row.unreadable) return t('card.unreadable')
+  if (row.transport === 'stdio') {
+    const cmd = [row.command, ...row.args].filter(part => part !== '').join(' ')
+    return cmd === '' ? '—' : cmd
+  }
+  return row.url === '' ? '—' : row.url
+}
+
 export function ServerCard(props: ServerCardProps) {
   const { row, t, busy } = props
   const [toolFilter, setToolFilter] = useState('')
@@ -39,15 +48,14 @@ export function ServerCard(props: ServerCardProps) {
     if (needle === '') return row.tools
     return row.tools.filter(tool => `${tool.name} ${tool.description}`.toLocaleLowerCase().includes(needle))
   }, [row.tools, toolFilter])
+
   const sourceLabel = row.kind === 'entry'
     ? t('scope.entry')
     : row.kind === 'connector' ? t('scope.connector') : scopeLabel(row.scope, t)
-  /** A connector row switches through the official service even when its config stays with the official form. */
-  const canToggle = row.connector === undefined ? row.writable : true
-  const canEdit = row.connector === undefined ? row.writable : row.connector.editable
+  const canToggle = row.unreadable ? false : (row.connector === undefined ? row.writable : true)
+  const canEdit = row.unreadable ? false : (row.connector === undefined ? row.writable : row.connector.editable)
   const canRemove = row.connector === undefined ? row.writable : !row.connector.inherited
   const oauth = row.oauth !== undefined
-  /** An OAuth server that still needs its grant shows the official account open. */
   const needsAuthorization = oauth && row.runtime?.status.state === 'waiting-authorization'
   const registrationNote = row.registration !== undefined && row.registration.state !== 'registered' && row.registration.state !== 'disabled'
     ? registrationText(row, t)
@@ -55,54 +63,64 @@ export function ServerCard(props: ServerCardProps) {
 
   return (
     <article className={cx('dsh-mcp-card')} data-disabled={!row.enabled}>
-      <div className={cx('dsh-mcp-card-head')}>
-        <span className={cx('dsh-mcp-name')}>{row.name}</span>
-        <span className={cx('dsh-mcp-head-tags')}>
-          <Tag tone={row.kind === 'file' ? 'outline' : 'info'}>{sourceLabel}</Tag>
-          {row.compat ? <Tag tone="neutral">{t('sources.compat')}</Tag> : null}
-          {row.compat ? <Tag tone="warning">{t('card.readonly')}</Tag> : null}
-          <Tag tone="quiet">{row.transport === 'stdio' ? t('card.stdio') : t('card.http')}</Tag>
-          {oauth ? <Tag tone="info">{t('card.oauth')}</Tag> : null}
-          {row.toolLoading === 'on-demand' ? <Tag tone="neutral">{t('editor.onDemand')}</Tag> : null}
-          {row.disabledTools.length > 0
-            ? <Tag tone="warning">{t('card.disabledTools', { count: row.disabledTools.length })}</Tag>
-            : null}
+      <div className={cx('dsh-mcp-card-top')}>
+        <span className={cx('dsh-mcp-icon')} aria-hidden="true">
+          <PluginArtworkDefault size={36} />
         </span>
+        <div className={cx('dsh-mcp-card-main')}>
+          <div className={cx('dsh-mcp-card-head')}>
+            <span className={cx('dsh-mcp-name')}>{row.name}</span>
+            <span className={cx('dsh-mcp-head-tags')}>
+              <Tag tone={row.kind === 'file' ? 'outline' : 'info'}>{sourceLabel}</Tag>
+              {row.compat ? <Tag tone="neutral">{t('sources.compat')}</Tag> : null}
+              {row.compat ? <Tag tone="warning">{t('card.readonly')}</Tag> : null}
+              {!row.unreadable ? <Tag tone="quiet">{row.transport === 'stdio' ? t('card.stdio') : t('card.http')}</Tag> : null}
+              {row.auth === 'token' ? <Tag tone="neutral">{t('editor.authToken')}</Tag> : null}
+              {oauth ? <Tag tone="info">{t('card.oauth')}</Tag> : null}
+              {row.toolLoading === 'on-demand' ? <Tag tone="neutral">{t('editor.onDemand')}</Tag> : null}
+              {row.disabledTools.length > 0
+                ? <Tag tone="warning">{t('card.disabledTools', { count: row.disabledTools.length })}</Tag>
+                : null}
+            </span>
+          </div>
+          <span className={cx('dsh-mcp-summary-line')} title={targetSummary(row, t)}>{targetSummary(row, t)}</span>
+          {row.rowError !== undefined
+            ? <span className={cx('dsh-mcp-reason')}>{t('card.failed', { message: row.rowError })}</span>
+            : null}
+        </div>
         <span className={cx('dsh-mcp-head-end')}>
           <span className={cx('dsh-mcp-status')} data-tone={status.tone}>
             <StateDot state={status.tone} size={8} />
             {status.label}
           </span>
+          <Tooltip label={t('card.settings')} side="bottom" portal delayMs={300} disabled={!canEdit}>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<IconSettingsOutlineRegular size={14} />}
+              aria-label={t('card.settings')}
+              disabled={busy || !canEdit}
+              onClick={() => { props.onEdit(row) }}
+            />
+          </Tooltip>
           <Switch
             checked={row.enabled}
             disabled={busy || !canToggle}
             label={t(row.enabled ? 'action.disable' : 'action.enable')}
-            title={canToggle ? undefined : t('card.readonly')}
+            title={canToggle ? undefined : (row.unreadable ? t('card.unreadable') : t('card.readonly'))}
             onChange={next => { props.onToggle(row, next) }}
           />
         </span>
       </div>
 
-      <div className={cx('dsh-mcp-meta')}>
-        {row.transport === 'stdio'
-          ? (
-            <>
-              <span>{t('card.command')}</span>
-              <code>{row.command === '' ? '—' : row.command}</code>
-              {row.args.length > 0 ? <code>{row.args.join(' ')}</code> : null}
-              {row.cwd !== '' ? <span title={row.cwd}>{t('card.cwd')}: <code>{row.cwd}</code></span> : null}
-            </>
-          )
-          : (
-            <>
-              <span>{t('card.url')}</span>
-              <code>{row.url === '' ? '—' : row.url}</code>
-            </>
-          )}
-        {row.kind === 'file' && row.path !== undefined ? (
-          <span title={row.path}>{t('card.path')}: <code>{row.path}</code></span>
-        ) : null}
-      </div>
+      {(row.cwd !== '' || (row.kind === 'file' && row.path !== undefined)) ? (
+        <div className={cx('dsh-mcp-meta')}>
+          {row.cwd !== '' ? <span title={row.cwd}>{t('card.cwd')}: <code>{row.cwd}</code></span> : null}
+          {row.kind === 'file' && row.path !== undefined ? (
+            <span title={row.path}>{t('card.path')}: <code>{row.path}</code></span>
+          ) : null}
+        </div>
+      ) : null}
 
       {status.detail !== undefined ? <div className={cx('dsh-mcp-detail')}>{status.detail}</div> : null}
       {registrationNote !== undefined
@@ -131,16 +149,18 @@ export function ServerCard(props: ServerCardProps) {
         : null}
 
       <div className={cx('dsh-mcp-actions')}>
-        <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onRestart(row) }}>
+        <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={14} />} disabled={busy || row.unreadable} onClick={() => { props.onRestart(row) }}>
           {t('action.restart')}
         </Button>
-        <Button variant="ghost" size="sm" icon={<IconPlayOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onProbe(row) }}>
+        <Button variant="ghost" size="sm" icon={<IconPlayOutlineRegular size={14} />} disabled={busy || row.unreadable} onClick={() => { props.onProbe(row) }}>
           {t('action.probe')}
         </Button>
         <span className={cx('dsh-mcp-actions-end')}>
-          <Button variant="ghost" size="sm" icon={<IconCopyOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onCopy(row) }}>
-            {t('copyJson')}
-          </Button>
+          {!row.unreadable ? (
+            <Button variant="ghost" size="sm" icon={<IconCopyOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onCopy(row) }}>
+              {t('copyJson')}
+            </Button>
+          ) : null}
           {canEdit
             ? (
               <Button variant="ghost" size="sm" icon={<IconEditOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onEdit(row) }}>
@@ -150,7 +170,7 @@ export function ServerCard(props: ServerCardProps) {
             : null}
           {canRemove
             ? (
-              <Button variant="ghost" size="sm" icon={<IconCloseOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onDelete(row) }}>
+              <Button variant="ghost" size="sm" className={cx('dsh-mcp-danger')} icon={<IconTrashOutlineRegular size={14} />} disabled={busy} onClick={() => { props.onDelete(row) }}>
                 {t('delete')}
               </Button>
             )

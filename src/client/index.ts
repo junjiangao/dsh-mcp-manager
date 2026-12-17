@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-connection/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { McpLocaleKey } from './locales.ts'
 import { en, zh } from './locales.ts'
 import { createManagerApi } from './api.ts'
@@ -16,7 +16,7 @@ import { McpSection, type McpSectionInjected } from './McpSection.tsx'
 import { MCP_MANAGER_NAMESPACE, MCP_UPSTREAM_NAMESPACE } from '../types.ts'
 import type { UpstreamConfig } from './summary.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.mcpManager': McpLocaleKey
   }

@@ -1,15 +1,17 @@
 /**
- * The official custom-server rows, as `插件 → 连接器` keeps them.
+ * The official custom-server rows and external-tool import contract, as
+ * `插件 → 连接器` (`@deepseek-ai/dsh-client-ui-connectors`) keeps them.
  *
  * The official Connectors tab lists the profile-patch rows whose plugin is
  * `@deepseek-ai/dsh-mcp-manager/server` and changes them through the
- * `connectors` Remote. This module reads that same stream and speaks that same
- * draft, so the panel and the official page show one set of servers instead of
- * two: a server added here appears there, and a server added there appears
- * here.
+ * `connectors` Remote. This module reads that same stream, speaks that same
+ * draft (including Bearer token, OAuth, and secret credential references), and
+ * invokes the same `scanImports` / `importServers` Remote methods.
  */
 /** Whether a row runs: on, off, or on but not started. */
 export type ConnectorState = 'on' | 'off' | 'failed';
+/** How a remote server authenticates, aligned with official connectors. */
+export type AuthKind = 'none' | 'token' | 'oauth';
 /** One row of the official `connectors.watchServers` stream. */
 export interface ConnectorView {
     readonly id: string;
@@ -38,7 +40,7 @@ export interface ConnectorRow {
     /** The reference a secret row keeps, when it has one. */
     readonly ref?: string | undefined;
 }
-/** The official form's draft for one server row, as `saveServer` takes it. */
+/** The official form's draft for one server row, as `connectors.saveServer` takes it. */
 export interface ConnectorDraft {
     readonly name: string;
     readonly transport: 'stdio' | 'streamable-http';
@@ -48,14 +50,11 @@ export interface ConnectorDraft {
     readonly args: readonly string[];
     readonly env: readonly ConnectorRow[];
     readonly cwd: string;
-    /**
-     * The panel never writes authorization: a token or an OAuth grant belongs to
-     * the official page, which stores the secret and the grant it names.
-     */
-    readonly auth: 'none';
-    readonly token: '';
-    readonly clientId: '';
-    readonly scope: '';
+    readonly auth: AuthKind;
+    readonly token: string;
+    readonly tokenRef?: string | undefined;
+    readonly clientId: string;
+    readonly scope: string;
 }
 /** The values of a row config the panel renders and edits. */
 export interface ConnectorFields {
@@ -66,6 +65,11 @@ export interface ConnectorFields {
     readonly url: string;
     readonly env: readonly ConnectorRow[];
     readonly headers: readonly ConnectorRow[];
+    readonly auth: AuthKind;
+    readonly tokenRef?: string | undefined;
+    readonly clientId: string;
+    readonly scope: string;
+    readonly credentialKey?: string | undefined;
     readonly toolCallTimeoutMs?: number;
     readonly startupTimeoutMs?: number;
     readonly closeTimeoutMs?: number;
@@ -76,26 +80,76 @@ export interface ConnectorFields {
         readonly maxAttempts?: number;
     };
     readonly toolLoading?: 'eager' | 'on-demand';
-    /** The row carries an OAuth policy the panel cannot rewrite without losing it. */
+    /** Whether the row carries an OAuth policy. */
     readonly oauth: boolean;
-    /** A header holds a bearer credential the panel cannot rewrite without losing it. */
+    /** Whether the row carries a Bearer credential header. */
     readonly bearer: boolean;
 }
+/** A tool whose MCP server configuration the official import reads. */
+export type ImportSourceKind = 'codex' | 'claude-code' | 'kimi-code' | 'zcode';
+/** Validation problem codes aligned with official connectors. */
+export type ConnectorDraftProblem = 'name-invalid' | 'name-taken' | 'url-invalid' | 'command-missing' | 'token-missing' | 'row-key-missing' | 'row-key-duplicate' | 'row-key-reserved' | 'row-secret-missing' | 'authorization-header' | 'name-oauth';
+/** Why a found server cannot be imported. */
+export type ImportBlock = {
+    readonly kind: 'app-entry' | 'template' | 'directory';
+} | {
+    readonly kind: 'transport' | 'environment' | 'entry' | 'name-taken';
+    readonly detail: string;
+} | {
+    readonly kind: 'draft';
+    readonly problems: readonly ConnectorDraftProblem[];
+};
+/** One server a source file holds, as the preview lists it; its URL stays on the Host. */
+export interface ImportItem {
+    readonly id: string;
+    readonly digest: string;
+    readonly name: string;
+    readonly project?: string | undefined;
+    readonly command?: string | undefined;
+    readonly disabled: boolean;
+    readonly blocked?: ImportBlock | undefined;
+}
+/** One scanned source file. */
+export type ImportSource = {
+    readonly kind: ImportSourceKind;
+    readonly path: string;
+} & ({
+    readonly state: 'missing';
+} | {
+    readonly state: 'unreadable';
+    readonly reason: 'access' | 'syntax';
+} | {
+    readonly state: 'read';
+    readonly servers: readonly ImportItem[];
+    readonly held: number;
+});
+/** One previewed item to import, with the digest its preview gave it. */
+export interface ImportPick {
+    readonly id: string;
+    readonly digest: string;
+}
+/** What became of one picked item. */
+export type ImportOutcome = {
+    readonly status: 'imported' | 'skipped';
+} | {
+    readonly status: 'failed';
+    readonly message: string;
+};
+export type ImportResult = ImportOutcome & {
+    readonly id: string;
+};
+/** Name the credential reference of one server field; matches official connectors. */
+export declare function credentialRef(server: string, field: string): string;
 /**
- * Read the fields of a row config.
- * @param raw - the config, or `undefined` when the official form cannot edit the row.
- * @returns the fields the panel renders; an unreadable config reads as an empty stdio server.
+ * Read the fields of a row config, aligned with official `draftFromEntry`.
+ * An `Authorization: Bearer ${credential:REF}` header becomes `auth: 'token'`
+ * with `tokenRef`, and is stripped from `headers`.
  */
 export declare function connectorFields(raw: Readonly<Record<string, unknown>> | undefined): ConnectorFields;
 /**
  * Tell whether the panel may rewrite a row.
- *
- * The official `saveServer` rebuilds the fields its form edits and keeps the
- * rest, so a row holding an OAuth policy or a bearer credential would lose it
- * when the panel saves a draft that names neither. Such a row stays visible and
- * switchable here, and its edit action points at the official page instead.
- * @param view - the row.
- * @returns whether the panel can edit and recreate the row.
+ * Any row whose config is readable by the official form (including Bearer token
+ * and OAuth rows) can now be edited directly through the panel.
  */
 export declare function connectorEditable(view: ConnectorView): boolean;
 /**
@@ -105,10 +159,7 @@ export declare function connectorEditable(view: ConnectorView): boolean;
  */
 export declare function connectorRemovable(view: ConnectorView): boolean;
 /**
- * Build the draft that creates or rewrites one row.
- * @param name - the server name.
- * @param fields - the transport, command or URL, and the rows to write.
- * @returns the draft `saveServer` takes; authorization is always `none`.
+ * Build the draft that creates or rewrites one row through `connectors.saveServer`.
  */
 export declare function connectorDraft(name: string, fields: {
     readonly transport: 'stdio' | 'streamable-http';
@@ -118,5 +169,10 @@ export declare function connectorDraft(name: string, fields: {
     readonly url: string;
     readonly env: readonly ConnectorRow[];
     readonly headers: readonly ConnectorRow[];
+    readonly auth?: AuthKind;
+    readonly token?: string;
+    readonly tokenRef?: string;
+    readonly clientId?: string;
+    readonly scope?: string;
 }): ConnectorDraft;
 //# sourceMappingURL=connector.d.ts.map

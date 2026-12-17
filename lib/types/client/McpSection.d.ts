@@ -1,5 +1,5 @@
 /** Settings → MCP: one page over the official entries and every file scope. */
-import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { ManagerStore } from './manager-store.ts';
 /** What the section registration injects. */
 export interface McpSectionInjected {

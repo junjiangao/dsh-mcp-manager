@@ -1,6 +1,6 @@
-/** The editor's form model: strings in, a validated patch or entry out. */
+/** The editor's form model: strings in, a validated connector draft, patch, or entry out. */
 import type { McpScope, ServerPatch, ServerTransport, ToolLoading } from '../types.ts';
-import type { ConnectorDraft } from './connector.ts';
+import { type AuthKind, type ConnectorDraft } from './connector.ts';
 import type { EntryServer, MapRow, ServerSummary } from './summary.ts';
 export type DraftTarget = 'connector' | 'entry' | McpScope;
 export interface DraftRow {
@@ -8,7 +8,7 @@ export interface DraftRow {
     value: string;
     /** Store the value as sensitive (file and connector targets). */
     secret: boolean;
-    /** A value exists on disk but the browser only sees its masked projection. */
+    /** A value exists on disk or in credentials and the browser only sees its masked projection. */
     configured: boolean;
     /** The credential reference an official connector row keeps for this value. */
     ref?: string;
@@ -24,6 +24,12 @@ export interface ServerDraft {
     url: string;
     env: DraftRow[];
     headers: DraftRow[];
+    /** Remote authentication mode, aligned with official connectors (`none` / `token` / `oauth`). */
+    auth: AuthKind;
+    /** Newly entered Bearer token value (blank keeps stored `tokenRef`). */
+    token: string;
+    /** Existing Bearer credential reference on a connector row. */
+    tokenRef?: string;
     toolCallTimeoutMs: string;
     startupTimeoutMs: string;
     closeTimeoutMs: string;
@@ -32,6 +38,7 @@ export interface ServerDraft {
     reconnectMax: string;
     reconnectAttempts: string;
     toolLoading: ToolLoading;
+    /** Legacy alias kept in sync with `auth === 'oauth'`. */
     oauthEnabled: boolean;
     oauthCredentialKey: string;
     oauthClientId: string;
@@ -39,7 +46,7 @@ export interface ServerDraft {
     oauthRequestTimeout: string;
     oauthAuthorizationTimeout: string;
 }
-export type DraftIssue = 'name' | 'command' | 'url' | 'timeout' | 'envKey' | 'credential' | 'oauthKey' | 'reconnect';
+export type DraftIssue = 'name' | 'nameTaken' | 'nameOAuth' | 'command' | 'url' | 'token' | 'timeout' | 'envKey' | 'rowDuplicate' | 'rowReserved' | 'authorizationHeader' | 'credential' | 'oauthKey' | 'reconnect';
 /**
  * Build an editing draft.
  * @param row - the server to edit, or `undefined` for a new one.
@@ -47,8 +54,10 @@ export type DraftIssue = 'name' | 'command' | 'url' | 'timeout' | 'envKey' | 'cr
  * @returns the draft.
  */
 export declare function createDraft(row: ServerSummary | undefined, defaultTarget?: DraftTarget): ServerDraft;
+/** Resolve effective auth mode (honoring legacy `oauthEnabled` mutations in tests). */
+export declare function effectiveAuth(draft: ServerDraft): AuthKind;
 /** Field-level issues in display order; empty means the draft is writable. */
-export declare function validateDraft(draft: ServerDraft): DraftIssue[];
+export declare function validateDraft(draft: ServerDraft, taken?: readonly string[]): DraftIssue[];
 /** Whether the target writes an official connector row through the `connectors` Remote. */
 export declare function isConnectorTarget(target: DraftTarget): target is 'connector';
 /** Whether the target writes to the official manager's entry form. */
@@ -56,13 +65,8 @@ export declare function isEntryTarget(target: DraftTarget): target is 'entry';
 /** The scope a file target writes to; the official targets both name the profile. */
 export declare function scopeOf(target: DraftTarget): McpScope;
 /**
- * Build the official form's draft for a connector target.
- *
- * The panel writes no authorization: a token or OAuth grant belongs to the
- * official page, which stores the secret and names the grant. A row that holds
- * either is not offered for editing here.
- * @param draft - a draft that passed {@link validateDraft}.
- * @returns the draft `connectors.saveServer` takes.
+ * Build the official form's draft for a connector target, including Bearer
+ * token, OAuth, and secret credential references.
  */
 export declare function connectorFromDraft(draft: ServerDraft): ConnectorDraft;
 /**

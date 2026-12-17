@@ -1,11 +1,11 @@
-/** The editor's form model: strings in, a validated patch or entry out. */
+/** The editor's form model: strings in, a validated connector draft, patch, or entry out. */
 
 import {
   CREDENTIAL_KEY_PATTERN, DEFAULT_CLOSE_TIMEOUT_MS, DEFAULT_OAUTH_AUTHORIZATION_TIMEOUT_MS, DEFAULT_OAUTH_REQUEST_TIMEOUT_MS,
   DEFAULT_RECONNECT, DEFAULT_STARTUP_TIMEOUT_MS, DEFAULT_TOOL_CALL_TIMEOUT_MS, MAX_TIMER_DELAY_MS, isCredentialTemplate,
 } from '../server-config.ts'
 import type { McpScope, OAuthPolicy, ReconnectPolicy, SecretInput, ServerPatch, ServerTransport, ToolLoading } from '../types.ts'
-import type { ConnectorDraft, ConnectorRow } from './connector.ts'
+import { credentialRef, type AuthKind, type ConnectorDraft, type ConnectorRow } from './connector.ts'
 import type { EntryServer, MapRow, ServerSummary } from './summary.ts'
 
 export type DraftTarget = 'connector' | 'entry' | McpScope
@@ -15,7 +15,7 @@ export interface DraftRow {
   value: string
   /** Store the value as sensitive (file and connector targets). */
   secret: boolean
-  /** A value exists on disk but the browser only sees its masked projection. */
+  /** A value exists on disk or in credentials and the browser only sees its masked projection. */
   configured: boolean
   /** The credential reference an official connector row keeps for this value. */
   ref?: string
@@ -32,6 +32,12 @@ export interface ServerDraft {
   url: string
   env: DraftRow[]
   headers: DraftRow[]
+  /** Remote authentication mode, aligned with official connectors (`none` / `token` / `oauth`). */
+  auth: AuthKind
+  /** Newly entered Bearer token value (blank keeps stored `tokenRef`). */
+  token: string
+  /** Existing Bearer credential reference on a connector row. */
+  tokenRef?: string
   toolCallTimeoutMs: string
   startupTimeoutMs: string
   closeTimeoutMs: string
@@ -40,6 +46,7 @@ export interface ServerDraft {
   reconnectMax: string
   reconnectAttempts: string
   toolLoading: ToolLoading
+  /** Legacy alias kept in sync with `auth === 'oauth'`. */
   oauthEnabled: boolean
   oauthCredentialKey: string
   oauthClientId: string
@@ -48,9 +55,25 @@ export interface ServerDraft {
   oauthAuthorizationTimeout: string
 }
 
-export type DraftIssue = 'name' | 'command' | 'url' | 'timeout' | 'envKey' | 'credential' | 'oauthKey' | 'reconnect'
+export type DraftIssue =
+  | 'name'
+  | 'nameTaken'
+  | 'nameOAuth'
+  | 'command'
+  | 'url'
+  | 'token'
+  | 'timeout'
+  | 'envKey'
+  | 'rowDuplicate'
+  | 'rowReserved'
+  | 'authorizationHeader'
+  | 'credential'
+  | 'oauthKey'
+  | 'reconnect'
 
 const SERVER_ID_RE = /^[-A-Za-z0-9_]{1,32}$/u
+const OAUTH_NAME_RE = /^[a-z][a-z0-9-]*$/u
+const EXPRESSION_KEY = '__jsExpr'
 
 /**
  * Build an editing draft.
@@ -71,6 +94,8 @@ export function createDraft(row: ServerSummary | undefined, defaultTarget: Draft
       url: '',
       env: [],
       headers: [],
+      auth: 'none',
+      token: '',
       toolCallTimeoutMs: String(DEFAULT_TOOL_CALL_TIMEOUT_MS),
       startupTimeoutMs: String(DEFAULT_STARTUP_TIMEOUT_MS),
       closeTimeoutMs: String(DEFAULT_CLOSE_TIMEOUT_MS),
@@ -87,6 +112,7 @@ export function createDraft(row: ServerSummary | undefined, defaultTarget: Draft
       oauthAuthorizationTimeout: String(DEFAULT_OAUTH_AUTHORIZATION_TIMEOUT_MS),
     }
   }
+  const auth: AuthKind = row.auth ?? (row.oauth !== undefined ? 'oauth' : 'none')
   return {
     target: row.kind === 'connector' ? 'connector' : row.kind === 'entry' ? 'entry' : row.scope ?? 'profile',
     name: row.name,
@@ -98,6 +124,9 @@ export function createDraft(row: ServerSummary | undefined, defaultTarget: Draft
     url: row.url,
     env: draftRows(row.env),
     headers: draftRows(row.headers),
+    auth,
+    token: '',
+    ...row.tokenRef === undefined ? {} : { tokenRef: row.tokenRef },
     toolCallTimeoutMs: String(row.toolCallTimeoutMs),
     startupTimeoutMs: String(row.startupTimeoutMs),
     closeTimeoutMs: String(row.closeTimeoutMs),
@@ -106,7 +135,7 @@ export function createDraft(row: ServerSummary | undefined, defaultTarget: Draft
     reconnectMax: String(row.reconnect.maxDelayMs),
     reconnectAttempts: String(row.reconnect.maxAttempts),
     toolLoading: row.toolLoading,
-    oauthEnabled: row.oauth !== undefined,
+    oauthEnabled: auth === 'oauth',
     oauthCredentialKey: row.oauth?.credentialKey ?? '',
     oauthClientId: row.oauth?.clientId ?? '',
     oauthScope: row.oauth?.scope ?? '',
@@ -125,12 +154,32 @@ function draftRows(rows: readonly MapRow[]): DraftRow[] {
   }))
 }
 
+/** Resolve effective auth mode (honoring legacy `oauthEnabled` mutations in tests). */
+export function effectiveAuth(draft: ServerDraft): AuthKind {
+  if (draft.auth === 'token') return 'token'
+  if (draft.auth === 'oauth' || draft.oauthEnabled) return 'oauth'
+  return 'none'
+}
+
 /** Field-level issues in display order; empty means the draft is writable. */
-export function validateDraft(draft: ServerDraft): DraftIssue[] {
+export function validateDraft(draft: ServerDraft, taken: readonly string[] = []): DraftIssue[] {
   const issues: DraftIssue[] = []
+  const auth = effectiveAuth(draft)
+
   if (!SERVER_ID_RE.test(draft.name)) issues.push('name')
+  else if (draft.target === 'connector' && taken.some(other => credentialRef(other, '') === credentialRef(draft.name, ''))) {
+    issues.push('nameTaken')
+  }
   if (draft.transport === 'stdio' && draft.command.trim() === '') issues.push('command')
   if (draft.transport === 'streamable-http' && !/^https?:\/\/[^\s]+$/u.test(draft.url.trim())) issues.push('url')
+  if (draft.transport === 'streamable-http' && auth === 'token' && draft.token === '' && draft.tokenRef === undefined) {
+    issues.push('token')
+  }
+  if (draft.transport === 'streamable-http' && auth !== 'none'
+    && draft.headers.some(row => row.key.trim().toLowerCase() === 'authorization')) {
+    issues.push('authorizationHeader')
+  }
+
   for (const value of [draft.toolCallTimeoutMs, draft.startupTimeoutMs, draft.closeTimeoutMs]) {
     if (!validTimeout(value)) issues.push('timeout')
   }
@@ -142,17 +191,32 @@ export function validateDraft(draft: ServerDraft): DraftIssue[] {
     const max = Number(draft.reconnectMax)
     if (Number.isFinite(initial) && Number.isFinite(max) && initial > max) issues.push('reconnect')
   }
+
+  const keyed = draft.transport === 'stdio' ? draft.env : draft.headers
   for (const row of [...draft.env, ...draft.headers]) {
     if (row.key.trim() === '') issues.push('envKey')
-  }
-  if (draft.target !== 'connector' && draft.oauthEnabled) {
-    if (!CREDENTIAL_KEY_PATTERN.test(draft.oauthCredentialKey)) issues.push('oauthKey')
-    if (!validTimeout(draft.oauthRequestTimeout) || !validTimeout(draft.oauthAuthorizationTimeout)) issues.push('timeout')
-  }
-  for (const row of [...draft.env, ...draft.headers]) {
+    if (draft.target === 'connector' && row.key.trim() === EXPRESSION_KEY) issues.push('rowReserved')
     if (row.value !== '' && row.value.trim() !== row.value && isCredentialTemplate(row.value)) issues.push('credential')
-    // The official form refuses a secret row that neither holds a new value nor keeps a reference.
     if (draft.target === 'connector' && row.secret && row.value === '' && row.ref === undefined) issues.push('credential')
+  }
+  if (draft.target === 'connector') {
+    const prefix = draft.transport === 'stdio' ? 'ENV' : 'HEADER'
+    const refs = keyed.filter(row => row.secret).map(row => row.ref ?? credentialRef(draft.name, `${prefix}_${row.key.trim()}`))
+    if (draft.transport !== 'stdio' && auth === 'token') refs.push(draft.tokenRef ?? credentialRef(draft.name, 'TOKEN'))
+    if (new Set(keyed.map(row => credentialRef('', row.key.trim()))).size !== keyed.length || new Set(refs).size !== refs.length) {
+      issues.push('rowDuplicate')
+    }
+  }
+
+  if (auth === 'oauth' && draft.transport === 'streamable-http') {
+    if (draft.target === 'connector') {
+      if (draft.oauthCredentialKey.trim() === '' && SERVER_ID_RE.test(draft.name) && !OAUTH_NAME_RE.test(draft.name)) {
+        issues.push('nameOAuth')
+      }
+    } else {
+      if (!CREDENTIAL_KEY_PATTERN.test(draft.oauthCredentialKey)) issues.push('oauthKey')
+      if (!validTimeout(draft.oauthRequestTimeout) || !validTimeout(draft.oauthAuthorizationTimeout)) issues.push('timeout')
+    }
   }
   return [...new Set(issues)]
 }
@@ -178,15 +242,11 @@ export function scopeOf(target: DraftTarget): McpScope {
 }
 
 /**
- * Build the official form's draft for a connector target.
- *
- * The panel writes no authorization: a token or OAuth grant belongs to the
- * official page, which stores the secret and names the grant. A row that holds
- * either is not offered for editing here.
- * @param draft - a draft that passed {@link validateDraft}.
- * @returns the draft `connectors.saveServer` takes.
+ * Build the official form's draft for a connector target, including Bearer
+ * token, OAuth, and secret credential references.
  */
 export function connectorFromDraft(draft: ServerDraft): ConnectorDraft {
+  const auth = draft.transport === 'stdio' ? 'none' : effectiveAuth(draft)
   const rows = (list: readonly DraftRow[]): ConnectorRow[] => list
     .filter(row => row.key.trim() !== '')
     .map((row) => {
@@ -199,16 +259,17 @@ export function connectorFromDraft(draft: ServerDraft): ConnectorDraft {
   return {
     name: draft.name.trim(),
     transport: draft.transport,
-    url: draft.url.trim(),
-    headers: rows(draft.headers),
-    command: draft.command.trim(),
-    args: draft.args.map(arg => arg.trim()).filter(arg => arg !== ''),
-    env: rows(draft.env),
-    cwd: draft.cwd.trim(),
-    auth: 'none',
-    token: '',
-    clientId: '',
-    scope: '',
+    url: draft.transport === 'stdio' ? '' : draft.url.trim(),
+    headers: draft.transport === 'stdio' ? [] : rows(draft.headers),
+    command: draft.transport === 'stdio' ? draft.command.trim() : '',
+    args: draft.transport === 'stdio' ? draft.args.map(arg => arg.trim()).filter(arg => arg !== '') : [],
+    env: draft.transport === 'stdio' ? rows(draft.env) : [],
+    cwd: draft.transport === 'stdio' ? draft.cwd.trim() : '',
+    auth,
+    token: auth === 'token' ? draft.token : '',
+    ...auth === 'token' && draft.tokenRef !== undefined ? { tokenRef: draft.tokenRef } : {},
+    clientId: auth === 'oauth' ? draft.oauthClientId.trim() : '',
+    scope: auth === 'oauth' ? draft.oauthScope.trim() : '',
   }
 }
 
@@ -218,6 +279,7 @@ export function connectorFromDraft(draft: ServerDraft): ConnectorDraft {
  * @returns the patch, with masked secrets marked keep and untouched rows omitted.
  */
 export function patchFromDraft(draft: ServerDraft): ServerPatch {
+  const auth = effectiveAuth(draft)
   const patch: { -readonly [K in keyof ServerPatch]: ServerPatch[K] } = {
     id: draft.name,
     transport: draft.transport,
@@ -236,8 +298,14 @@ export function patchFromDraft(draft: ServerDraft): ServerPatch {
     patch.envSensitive = draft.env.filter(row => row.secret && row.key.trim() !== '').map(row => row.key)
   } else {
     patch.url = draft.url
-    patch.headers = secretMap(draft.headers)
-    patch.headerSensitive = draft.headers.filter(row => row.secret && row.key.trim() !== '').map(row => row.key)
+    const headers = secretMap(draft.headers)
+    const sensitive = draft.headers.filter(row => row.secret && row.key.trim() !== '').map(row => row.key)
+    if (auth === 'token' && draft.token.trim() !== '') {
+      headers.Authorization = `Bearer ${draft.token.trim()}`
+      if (!sensitive.includes('Authorization')) sensitive.push('Authorization')
+    }
+    patch.headers = headers
+    patch.headerSensitive = sensitive
     patch.oauth = oauthOf(draft)
   }
   return patch
@@ -249,6 +317,7 @@ export function patchFromDraft(draft: ServerDraft): ServerPatch {
  * @returns the entry; transport-specific fields of the other transport are absent.
  */
 export function entryFromDraft(draft: ServerDraft): EntryServer {
+  const auth = effectiveAuth(draft)
   const entry: EntryServer = {
     transport: draft.transport,
     enabled: draft.enabled,
@@ -267,6 +336,9 @@ export function entryFromDraft(draft: ServerDraft): EntryServer {
   } else {
     entry.url = draft.url
     const headers = plainMap(draft.headers)
+    if (auth === 'token' && draft.token.trim() !== '') {
+      headers.Authorization = `Bearer ${draft.token.trim()}`
+    }
     if (Object.keys(headers).length > 0) entry.headers = headers
     const oauth = oauthOf(draft)
     if (oauth !== null && oauth !== undefined) entry.oauth = oauth
@@ -284,7 +356,7 @@ function reconnectOf(draft: ServerDraft): ReconnectPolicy {
 }
 
 function oauthOf(draft: ServerDraft): OAuthPolicy | null {
-  if (!draft.oauthEnabled || draft.transport !== 'streamable-http') return null
+  if (effectiveAuth(draft) !== 'oauth' || draft.transport !== 'streamable-http') return null
   const policy: OAuthPolicy = {
     credentialKey: draft.oauthCredentialKey,
     requestTimeoutMs: Number(draft.oauthRequestTimeout),
@@ -301,7 +373,6 @@ function secretMap(rows: readonly DraftRow[]): Record<string, SecretInput> {
     const key = row.key.trim()
     if (key === '') continue
     if (row.configured && row.value === '') {
-      // The masked value is unchanged: `{}` keeps it server-side.
       map[key] = {}
       continue
     }
@@ -334,10 +405,16 @@ export function rowFromMap(row: MapRow): DraftRow {
 export function issueKey(issue: DraftIssue): string {
   switch (issue) {
     case 'name': return 'editor.invalid.name'
+    case 'nameTaken': return 'editor.invalid.nameTaken'
+    case 'nameOAuth': return 'editor.invalid.nameOAuth'
     case 'command': return 'editor.invalid.command'
     case 'url': return 'editor.invalid.url'
+    case 'token': return 'editor.invalid.token'
     case 'timeout': return 'editor.invalid.timeout'
     case 'envKey': return 'editor.invalid.envKey'
+    case 'rowDuplicate': return 'editor.invalid.rowDuplicate'
+    case 'rowReserved': return 'editor.invalid.rowReserved'
+    case 'authorizationHeader': return 'editor.invalid.authorizationHeader'
     case 'credential': return 'editor.invalid.credential'
     case 'oauthKey': return 'editor.invalid.credential'
     case 'reconnect': return 'editor.invalid.timeout'

@@ -6,9 +6,9 @@ MCP control panel for DeepSeek Harness. The plugin adds a **Settings → MCP** s
 - the legacy `mcp-manager.servers` config entries (`ctx.mcpManager`), and
 - `mcp.json` files in the project, profile, and user scopes.
 
-The panel shows the live status the official manager reports, embeds the official connector account for OAuth servers (connect, cancel, sign out, retry), and can restart, probe, enable or disable a server, and switch individual MCP tools per agent.
+The panel shows the live status the official manager reports, embeds the official connector account for OAuth servers (connect, cancel, sign out, retry), aligns with the official Connectors tab UI and capabilities (importing MCP servers from Codex, Claude Code, Kimi Code, and ZCode, Bearer/OAuth authentication with DSH credentials, and local-command risk confirmations), and retains restart, probe, enable or disable a server, and per-agent individual MCP tool switches.
 
-Requires DSH `>=0.2.3-alpha.2 <0.3.0` (declared as `engines.dsh`). The account surface, the per-agent tool registry, and the config-form revision fencing are used as the running Host provides them: on a 0.2.3 alpha older than `0.2.3-alpha.4` the panel still manages servers and says the account surface is unavailable instead of failing.
+Requires DSH `>=0.3.0-rc.3 <0.4.0` (declared as `engines.dsh`).
 
 ## Install
 

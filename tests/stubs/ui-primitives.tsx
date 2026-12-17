@@ -241,3 +241,46 @@ export function IconPlayOutlineRegular({ size = 16, className }: { size?: number
 export function IconLinkOutlineRegular({ size = 16, className }: { size?: number; className?: string }): React.JSX.Element {
   return <span className={className} data-icon="link" data-size={size} aria-hidden="true" />
 }
+
+export function IconSettingsOutlineRegular({ size = 16, className }: { size?: number; className?: string }): React.JSX.Element {
+  return <span className={className} data-icon="settings" data-size={size} aria-hidden="true" />
+}
+
+export function IconTrashOutlineRegular({ size = 16, className }: { size?: number; className?: string }): React.JSX.Element {
+  return <span className={className} data-icon="trash" data-size={size} aria-hidden="true" />
+}
+
+export function PluginArtworkDefault({ size = 36, className }: { size?: number; className?: string }): React.JSX.Element {
+  return <span className={className} data-artwork="default" data-size={size} aria-hidden="true" />
+}
+
+export function Pill({ active = false, className, children, onClick, ...rest }: {
+  active?: boolean
+  className?: string
+  children?: React.ReactNode
+  onClick?: React.MouseEventHandler<HTMLButtonElement>
+} & React.ButtonHTMLAttributes<HTMLButtonElement>): React.JSX.Element {
+  return (
+    <button type="button" className={className} data-active={active} onClick={onClick} {...rest}>
+      {children}
+    </button>
+  )
+}
+
+export function Tooltip({ label, children }: {
+  label: string
+  shortcutKeys?: readonly string[]
+  side?: 'top' | 'bottom' | 'left' | 'right'
+  align?: 'start' | 'center' | 'end'
+  delayMs?: number
+  focusDelayMs?: number
+  gap?: number
+  disabled?: boolean
+  portal?: boolean
+  maxWidth?: number
+  openOnClick?: boolean
+  onlyWhenClipped?: boolean
+  children: React.ReactElement
+}): React.JSX.Element {
+  return <span data-tooltip={label}>{children}</span>
+}

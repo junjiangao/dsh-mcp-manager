@@ -2,11 +2,11 @@
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-connector-account/client'
 import {
   Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, Input, RiskConfirmation, SegmentedControl, StateDot, Tag,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { McpScope } from '../types.ts'
 import type { ManagerStore } from './manager-store.ts'
 import type { McpLocaleKey } from './locales.ts'
@@ -17,6 +17,7 @@ import { copyText, cx, PANEL_CSS } from './panel-css.ts'
 import { ServerCard } from './ServerCard.tsx'
 import { ServerEditor } from './ServerEditor.tsx'
 import { ProbeDialog } from './ProbeDialog.tsx'
+import { ImportServersDialog } from './ImportServersDialog.tsx'
 
 /** What the section registration injects. */
 export interface McpSectionInjected {
@@ -42,9 +43,12 @@ export function McpSection(props: McpSectionProps) {
   const [source, setSource] = useState<SourceFilter>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [editor, setEditor] = useState<EditorState | undefined>(undefined)
+  const [importing, setImporting] = useState(false)
   const [probe, setProbe] = useState<string | undefined>(undefined)
   const [deleting, setDeleting] = useState<ServerSummary | undefined>(undefined)
   const [acknowledged, setAcknowledged] = useState(false)
+  const [enablingStdio, setEnablingStdio] = useState<ServerSummary | undefined>(undefined)
+  const [stdioAck, setStdioAck] = useState(false)
 
   const entryServers = state.upstream.value?.servers ?? {}
   const disabledTools = state.own.value?.disabledTools ?? {}
@@ -120,6 +124,15 @@ export function McpSection(props: McpSectionProps) {
     })
   }
 
+  const toggleServer = (target: ServerSummary, enabled: boolean): void => {
+    if (enabled && target.transport === 'stdio') {
+      setStdioAck(false)
+      setEnablingStdio(target)
+      return
+    }
+    void store.setEnabled(target, enabled)
+  }
+
   const openEditor = (row: ServerSummary | undefined): void => {
     setEditor({ ...row === undefined ? {} : { row }, draft: createDraft(row, defaultTarget()) })
   }
@@ -133,11 +146,17 @@ export function McpSection(props: McpSectionProps) {
           <p>{t('subtitle')}</p>
         </div>
         <div className={cx('dsh-mcp-hero-actions')}>
-          <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={14} />} disabled={busy}
+          <Button variant="outline" size="sm" className={cx('dsh-mcp-action-btn')} icon={<IconRefreshOutlineRegular size={14} />} disabled={busy}
             onClick={() => { store.refresh() }}>
             {busy ? t('refreshing') : t('refresh')}
           </Button>
-          <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={14} />} onClick={() => { openEditor(undefined) }}>
+          {connectorWritable ? (
+            <Button variant="outline" size="sm" className={cx('dsh-mcp-action-btn')} disabled={busy}
+              onClick={() => { setImporting(true) }}>
+              {t('import.action')}
+            </Button>
+          ) : null}
+          <Button variant="primary" size="sm" className={cx('dsh-mcp-action-btn')} icon={<IconPlusOutlineRegular size={14} />} onClick={() => { openEditor(undefined) }}>
             {t('add')}
           </Button>
         </div>
@@ -242,7 +261,7 @@ export function McpSection(props: McpSectionProps) {
             row={row}
             t={t}
             busy={busy}
-            onToggle={(target, enabled) => { void store.setEnabled(target, enabled) }}
+            onToggle={toggleServer}
             onEdit={target => { openEditor(target) }}
             onDelete={beginDelete}
             onRestart={target => { void store.restart(target.name) }}
@@ -290,11 +309,42 @@ export function McpSection(props: McpSectionProps) {
           hasWorkspace={workspaces.length > 0}
           hasProjectSelection={state.projectPath !== undefined}
           hasProfileFile={profileFileExists}
+          takenNames={all.filter(item => item !== editor.row).map(item => item.name)}
           t={t}
           onClose={() => { setEditor(undefined) }}
           onSave={saveEditor}
         />
       ) : null}
+
+      {importing ? (
+        <ImportServersDialog
+          t={t}
+          scan={() => store.scanImports()}
+          onImport={picks => store.importServers(picks)}
+          onClose={() => { setImporting(false) }}
+        />
+      ) : null}
+
+      <RiskConfirmation
+        open={enablingStdio !== undefined}
+        title={t('stdio.title')}
+        description={enablingStdio === undefined ? '' : t('stdio.enableBody', { command: [enablingStdio.command, ...enablingStdio.args].filter(Boolean).join(' ') })}
+        acknowledgeLabel={t('stdio.acknowledge')}
+        cancelLabel={t('cancel')}
+        closeLabel={t('close')}
+        confirmLabel={t('stdio.enableConfirm')}
+        acknowledged={stdioAck}
+        disabled={busy}
+        onAcknowledgedChange={setStdioAck}
+        onCancel={() => { setEnablingStdio(undefined) }}
+        onConfirm={() => {
+          if (enablingStdio === undefined) return
+          const target = enablingStdio
+          setEnablingStdio(undefined)
+          setStdioAck(false)
+          void store.setEnabled(target, true)
+        }}
+      />
 
       {probe !== undefined ? (
         <ProbeDialog key={probe} name={probe} t={t} onClose={() => { setProbe(undefined) }} run={name => store.probe(name)} />

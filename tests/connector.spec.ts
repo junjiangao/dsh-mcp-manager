@@ -62,13 +62,46 @@ describe('connector rows', () => {
     expect(oauth.oauth).toBe(true)
   })
 
-  it('keeps an authorized row with the official page and a bundle row unremovable', () => {
+  it('allows editing readable rows including OAuth/Bearer while keeping unreadable and bundle rows protected', () => {
     expect(connectorEditable(view())).toBe(true)
     expect(connectorEditable(view({ raw: undefined }))).toBe(false)
-    expect(connectorEditable(view({ raw: { oauth: { credentialKey: 'mcp-client/demo' } } }))).toBe(false)
-    expect(connectorEditable(view({ raw: { headers: { Authorization: 'Bearer ${credential:REF}' } } }))).toBe(false)
+    expect(connectorEditable(view({ raw: { oauth: { credentialKey: 'mcp-client/demo' } } }))).toBe(true)
+    expect(connectorEditable(view({ raw: { headers: { Authorization: 'Bearer ${credential:REF}' } } }))).toBe(true)
     expect(connectorRemovable(view())).toBe(true)
     expect(connectorRemovable(view({ inherited: true }))).toBe(false)
+  })
+
+  it('round-trips Bearer token and OAuth drafts through connectorFromDraft', () => {
+    const bearerDraft = createDraft(connectorSummary({
+      raw: {
+        transport: 'streamable-http',
+        url: 'https://api.test/mcp',
+        headers: { Authorization: 'Bearer ${credential:MCP_DEMO_TOKEN}', 'X-Custom': '1' },
+      },
+    }))
+    expect(bearerDraft.auth).toBe('token')
+    expect(bearerDraft.tokenRef).toBe('MCP_DEMO_TOKEN')
+    expect(bearerDraft.headers).toEqual([{ key: 'X-Custom', value: '1', secret: false, configured: false }])
+    expect(connectorFromDraft(bearerDraft)).toMatchObject({
+      auth: 'token',
+      token: '',
+      tokenRef: 'MCP_DEMO_TOKEN',
+      headers: [{ key: 'X-Custom', value: '1', secret: false }],
+    })
+
+    const oauthDraft = createDraft(connectorSummary({
+      raw: {
+        transport: 'streamable-http',
+        url: 'https://oauth.test/mcp',
+        oauth: { credentialKey: 'mcp-client/demo', clientId: 'cid', scope: 'read' },
+      },
+    }))
+    expect(oauthDraft.auth).toBe('oauth')
+    expect(connectorFromDraft(oauthDraft)).toMatchObject({
+      auth: 'oauth',
+      clientId: 'cid',
+      scope: 'read',
+    })
   })
 
   it('builds the official draft without authorization and with transport-specific fields only', () => {

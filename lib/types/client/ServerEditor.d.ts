@@ -1,4 +1,4 @@
-/** The create/edit dialog for one MCP server, whichever store it lives in. */
+/** The create/edit dialog for one MCP server, aligned with official connectors form UX + advanced options. */
 import type { McpLocaleKey } from './locales.ts';
 import { type ServerDraft } from './draft.ts';
 import type { ServerSummary } from './summary.ts';
@@ -14,6 +14,7 @@ export interface ServerEditorProps {
     readonly hasProjectSelection: boolean;
     /** Whether this Host already has a profile-scope `mcp.json`; a missing file is not created. */
     readonly hasProfileFile: boolean;
+    readonly takenNames?: readonly string[];
     readonly t: (key: McpLocaleKey, params?: Record<string, unknown>) => string;
     readonly onClose: () => void;
     readonly onSave: (draft: ServerDraft) => void;
