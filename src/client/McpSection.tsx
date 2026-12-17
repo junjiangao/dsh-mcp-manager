@@ -15,7 +15,7 @@ import { buildSummaries, filterSummaries, rowToJson, type ServerSummary, type So
 import { countStatuses } from './status.ts'
 import { copyText, cx, PANEL_CSS } from './panel-css.ts'
 import { ServerCard } from './ServerCard.tsx'
-import { ServerEditor } from './ServerEditor.tsx'
+import { ServerEditor, type EditorProbeResult } from './ServerEditor.tsx'
 import { ProbeDialog } from './ProbeDialog.tsx'
 import { ImportServersDialog } from './ImportServersDialog.tsx'
 
@@ -100,9 +100,24 @@ export function McpSection(props: McpSectionProps) {
 
   const confirmDelete = (): void => {
     if (deleting === undefined) return
-    void store.removeServer(deleting)
+    const target = deleting
+    void store.removeServer(target)
     setDeleting(undefined)
     setAcknowledged(false)
+    if (editor?.row?.kind === target.kind && editor.row.name === target.name) {
+      setEditor(undefined)
+    }
+  }
+
+  const probeFromEditor = async (target: ServerSummary): Promise<EditorProbeResult> => {
+    try {
+      const outcome = await store.probe(target.name)
+      if (!outcome.ok) return { ok: false, message: outcome.message }
+      if (outcome.result.ok) return { ok: true, toolCount: outcome.result.toolNames.length }
+      return { ok: false, message: outcome.result.message }
+    } catch (error: unknown) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
   }
 
   const saveEditor = (draft: ServerDraft): void => {
@@ -137,31 +152,8 @@ export function McpSection(props: McpSectionProps) {
     setEditor({ ...row === undefined ? {} : { row }, draft: createDraft(row, defaultTarget()) })
   }
 
-  return (
-    <section className={cx('dsh-mcp')} aria-labelledby="dsh-mcp-title">
-      <style>{PANEL_CSS}</style>
-      <header className={cx('dsh-mcp-hero')}>
-        <div>
-          <h2 id="dsh-mcp-title">{t('title')}</h2>
-          <p>{t('subtitle')}</p>
-        </div>
-        <div className={cx('dsh-mcp-hero-actions')}>
-          <Button variant="outline" size="sm" className={cx('dsh-mcp-action-btn')} icon={<IconRefreshOutlineRegular size={14} />} disabled={busy}
-            onClick={() => { store.refresh() }}>
-            {busy ? t('refreshing') : t('refresh')}
-          </Button>
-          {connectorWritable ? (
-            <Button variant="outline" size="sm" className={cx('dsh-mcp-action-btn')} disabled={busy}
-              onClick={() => { setImporting(true) }}>
-              {t('import.action')}
-            </Button>
-          ) : null}
-          <Button variant="primary" size="sm" className={cx('dsh-mcp-action-btn')} icon={<IconPlusOutlineRegular size={14} />} onClick={() => { openEditor(undefined) }}>
-            {t('add')}
-          </Button>
-        </div>
-      </header>
-
+  const notices = (
+    <>
       {state.streamFailed ? (
         <div className={cx('dsh-mcp-banner')} data-tone="warning" role="status">
           <span className={cx('dsh-mcp-banner-text')}>{t('error.stream')}</span>
@@ -190,6 +182,83 @@ export function McpSection(props: McpSectionProps) {
           </span>
         </div>
       ) : null}
+    </>
+  )
+
+  const deleteConfirmation = (
+    <RiskConfirmation
+      open={deleteOpen}
+      title={t('confirm.deleteTitle')}
+      description={deleting === undefined ? '' : t('confirm.deleteDescription', { name: deleting.name })}
+      acknowledgeLabel={t('confirm.acknowledge')}
+      cancelLabel={t('confirm.cancel')}
+      closeLabel={t('close')}
+      confirmLabel={t('confirm.delete')}
+      acknowledged={acknowledged}
+      disabled={busy}
+      onAcknowledgedChange={setAcknowledged}
+      onCancel={() => { setDeleting(undefined) }}
+      onConfirm={confirmDelete}
+    />
+  )
+
+  if (editor !== undefined) {
+    const editedRow = editor.row
+    const canRemoveEdited = editedRow !== undefined
+      && (editedRow.connector === undefined ? editedRow.writable : !editedRow.connector.inherited)
+    return (
+      <section className={cx('dsh-mcp')} aria-label={editedRow === undefined ? t('editor.new') : t('editor.edit', { name: editedRow.name })}>
+        <style>{PANEL_CSS}</style>
+        {notices}
+        <ServerEditor
+          key={`${editedRow?.kind ?? 'new'}:${editedRow?.name ?? 'new'}`}
+          row={editedRow}
+          draft={editor.draft}
+          busy={busy}
+          entryWritable={entryWritable}
+          connectorWritable={connectorWritable}
+          hasWorkspace={workspaces.length > 0}
+          hasProjectSelection={state.projectPath !== undefined}
+          hasProfileFile={profileFileExists}
+          takenNames={all.filter(item => item !== editedRow).map(item => item.name)}
+          renderAccount={renderAccount}
+          onProbe={probeFromEditor}
+          onDelete={canRemoveEdited ? beginDelete : undefined}
+          t={t}
+          onClose={() => { setEditor(undefined) }}
+          onSave={saveEditor}
+        />
+        {deleteConfirmation}
+      </section>
+    )
+  }
+
+  return (
+    <section className={cx('dsh-mcp')} aria-labelledby="dsh-mcp-title">
+      <style>{PANEL_CSS}</style>
+      <header className={cx('dsh-mcp-hero')}>
+        <div>
+          <h2 id="dsh-mcp-title">{t('title')}</h2>
+          <p>{t('subtitle')}</p>
+        </div>
+        <div className={cx('dsh-mcp-hero-actions')}>
+          <Button variant="outline" size="sm" className={cx('dsh-mcp-action-btn')} icon={<IconRefreshOutlineRegular size={14} />} disabled={busy}
+            onClick={() => { store.refresh() }}>
+            {busy ? t('refreshing') : t('refresh')}
+          </Button>
+          {connectorWritable ? (
+            <Button variant="outline" size="sm" className={cx('dsh-mcp-action-btn')} disabled={busy}
+              onClick={() => { setImporting(true) }}>
+              {t('import.action')}
+            </Button>
+          ) : null}
+          <Button variant="primary" size="sm" className={cx('dsh-mcp-action-btn')} icon={<IconPlusOutlineRegular size={14} />} onClick={() => { openEditor(undefined) }}>
+            {t('add')}
+          </Button>
+        </div>
+      </header>
+
+      {notices}
 
       <div className={cx('dsh-mcp-toolbar')}>
         <div className={cx('dsh-mcp-search')}>
@@ -298,24 +367,6 @@ export function McpSection(props: McpSectionProps) {
 
       <p className={cx('dsh-mcp-note')}>{t('panel.toolsNote')}</p>
 
-      {editor !== undefined ? (
-        <ServerEditor
-          key={`${editor.row?.kind ?? 'new'}:${editor.row?.name ?? 'new'}`}
-          row={editor.row}
-          draft={editor.draft}
-          busy={busy}
-          entryWritable={entryWritable}
-          connectorWritable={connectorWritable}
-          hasWorkspace={workspaces.length > 0}
-          hasProjectSelection={state.projectPath !== undefined}
-          hasProfileFile={profileFileExists}
-          takenNames={all.filter(item => item !== editor.row).map(item => item.name)}
-          t={t}
-          onClose={() => { setEditor(undefined) }}
-          onSave={saveEditor}
-        />
-      ) : null}
-
       {importing ? (
         <ImportServersDialog
           t={t}
@@ -350,20 +401,7 @@ export function McpSection(props: McpSectionProps) {
         <ProbeDialog key={probe} name={probe} t={t} onClose={() => { setProbe(undefined) }} run={name => store.probe(name)} />
       ) : null}
 
-      <RiskConfirmation
-        open={deleteOpen}
-        title={t('confirm.deleteTitle')}
-        description={deleting === undefined ? '' : t('confirm.deleteDescription', { name: deleting.name })}
-        acknowledgeLabel={t('confirm.acknowledge')}
-        cancelLabel={t('confirm.cancel')}
-        closeLabel={t('close')}
-        confirmLabel={t('confirm.delete')}
-        acknowledged={acknowledged}
-        disabled={busy}
-        onAcknowledgedChange={setAcknowledged}
-        onCancel={() => { setDeleting(undefined) }}
-        onConfirm={confirmDelete}
-      />
+      {deleteConfirmation}
     </section>
   )
 }

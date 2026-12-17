@@ -250,6 +250,10 @@ export function IconTrashOutlineRegular({ size = 16, className }: { size?: numbe
   return <span className={className} data-icon="trash" data-size={size} aria-hidden="true" />
 }
 
+export function IconChevronLeftOutlineMedium({ size = 16, className }: { size?: number; className?: string }): React.JSX.Element {
+  return <span className={className} data-icon="chevron-left" data-size={size} aria-hidden="true" />
+}
+
 export function PluginArtworkDefault({ size = 36, className }: { size?: number; className?: string }): React.JSX.Element {
   return <span className={className} data-artwork="default" data-size={size} aria-hidden="true" />
 }

@@ -78,20 +78,55 @@ describe('server editor', () => {
     expect(onSave.mock.calls[0]?.[0]).toMatchObject({ target: 'profile', name: 'demo', command: 'node' })
   })
 
-  it('renders its own dialog shell and keeps the actions outside the scrolling body', () => {
-    const target = row()
-    const { container } = render(
+  it('renders a unified official-style detail page for both create and edit', () => {
+    const target = row({ rowError: 'spawn ENOENT' })
+    const onClose = vi.fn()
+    const onDelete = vi.fn()
+    const { container, rerender } = render(
       <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable connectorWritable hasWorkspace hasProjectSelection={false}
-        t={t} onClose={noop} onSave={noop} />,
+        onDelete={onDelete} onProbe={async () => ({ ok: true, toolCount: 3 })}
+        t={t} onClose={onClose} onSave={noop} />,
     )
-    const dialog = container.querySelector('[role="dialog"]')
-    expect(dialog?.className).toContain('dsh-mcp-dialog')
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(container.querySelector('.dsh-mcp-detail')).not.toBeNull()
     expect(screen.getByText('editor.edit:demo')).toBeTruthy()
-    const body = container.querySelector('.dsh-mcp-dialog-body')
-    expect(body).not.toBeNull()
-    expect(body?.querySelectorAll('.dsh-mcp-map-row')).toHaveLength(1)
-    expect(screen.getByText('save').closest('.dsh-mcp-dialog-body')).toBeNull()
-    expect(screen.getByText('cancel').closest('.dsh-mcp-dialog-body')).toBeNull()
+    expect(screen.getByText('card.failed:spawn ENOENT')).toBeTruthy()
+    expect(container.querySelectorAll('.dsh-mcp-map-row')).toHaveLength(1)
+    expect(container.querySelector('.dsh-mcp-detail-footer')).not.toBeNull()
+    expect(screen.getByText('delete')).toBeTruthy()
+    expect(screen.getByText('editor.probe')).toBeTruthy()
+    expect(screen.getByText('save')).toBeTruthy()
+    fireEvent.click(screen.getByText('delete'))
+    expect(onDelete).toHaveBeenCalledWith(target)
+    fireEvent.click(screen.getByRole('button', { name: 'editor.backToList:title' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <ServerEditor row={undefined} draft={createDraft(undefined, 'connector')} busy={false} entryWritable connectorWritable hasWorkspace hasProjectSelection={false}
+        t={t} onClose={onClose} onSave={noop} />,
+    )
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(container.querySelector('.dsh-mcp-detail')).not.toBeNull()
+    expect(screen.getByText('editor.new')).toBeTruthy()
+    expect(screen.queryByText('delete')).toBeNull()
+    expect(screen.queryByText('editor.probe')).toBeNull()
+  })
+
+  it('disables inline connection test when the draft has unsaved changes and displays probe results', async () => {
+    const target = row({ env: [] })
+    const onProbe = vi.fn(async () => ({ ok: true as const, toolCount: 4 }))
+    render(
+      <ServerEditor row={target} draft={createDraft(target)} busy={false} entryWritable connectorWritable hasWorkspace hasProjectSelection={false}
+        onProbe={onProbe} t={t} onClose={noop} onSave={noop} />,
+    )
+    const probeBtn = screen.getByRole('button', { name: 'editor.probe' }) as HTMLButtonElement
+    expect(probeBtn.disabled).toBe(false)
+    fireEvent.click(probeBtn)
+    expect(onProbe).toHaveBeenCalledWith(target)
+    expect(await screen.findByText('editor.probePassed:4')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('editor.command'), { target: { value: 'deno' } })
+    expect((screen.getByRole('button', { name: 'editor.probe' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('keeps the dialog open and explains a rejected save', () => {

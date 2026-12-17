@@ -153,40 +153,115 @@ export const PANEL_CSS = `
 .dsh-mcp-source-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .dsh-mcp-source-row code { font-family: ${MONO}; font-size: 11px; overflow-wrap: anywhere; }
 .dsh-mcp-note { color: ${COLORS.tertiary}; font-size: 12px; margin: 0; }
-.dsh-mcp-editor { display: flex; flex-direction: column; gap: 14px; }
+.dsh-mcp-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 640px;
+}
+.dsh-mcp-crumb {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 4px 8px 4px 2px;
+  margin-left: -2px;
+  border: 0;
+  border-radius: ${RADIUS_SM};
+  background: transparent;
+  color: ${COLORS.secondary};
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.dsh-mcp-crumb:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)); color: ${COLORS.text}; }
+.dsh-mcp-crumb:focus-visible { outline: none; box-shadow: ${FOCUS}; }
+.dsh-mcp-detail-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  color: ${COLORS.text};
+}
+.dsh-mcp-failure {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: ${COLORS.danger};
+  overflow-wrap: anywhere;
+}
+.dsh-mcp-editor { display: flex; flex-direction: column; gap: 12px; }
 .dsh-mcp-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.dsh-mcp-field > label, .dsh-mcp-field-label { color: ${COLORS.secondary}; font-size: 12px; }
+.dsh-mcp-field > label, .dsh-mcp-field-label { color: ${COLORS.secondary}; font-size: 13px; line-height: 18px; }
+.dsh-mcp-segments { align-self: flex-start; }
 /* Input primitives draw their own frame on the wrapper: never restyle the inner <input>. */
 .dsh-mcp-input-invalid { border-color: ${COLORS.danger}; }
 .dsh-mcp-target {
   width: 100%; height: 32px; padding: 0 12px; border-radius: ${RADIUS};
   border: 0.5px solid ${COLORS.borderControl}; background: ${COLORS.surfaceSubtle}; color: ${COLORS.text};
-  font: inherit; font-size: 14px;
+  font: inherit; font-size: 13px;
 }
 .dsh-mcp-target:focus-visible { outline: none; border-color: ${COLORS.business}; }
-.dsh-mcp-field-hint { color: ${COLORS.tertiary}; font-size: 11px; overflow-wrap: anywhere; }
+.dsh-mcp-field-hint { color: ${COLORS.tertiary}; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .dsh-mcp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 .dsh-mcp-section-title { font-weight: 600; color: ${COLORS.text}; margin: 0; }
-.dsh-mcp-rows { display: flex; flex-direction: column; gap: 8px; }
-.dsh-mcp-row { display: flex; align-items: center; gap: 6px; }
-.dsh-mcp-row-input { flex: 1 1 auto; min-width: 0; }
-.dsh-mcp-row-key, .dsh-mcp-row-value { min-width: 0; width: 100%; }
-/* Key/value rows: key + remove above the value + flag, so the dialog's ~330px column never wraps either. */
-.dsh-mcp-map-row {
-  display: grid; align-items: center; gap: 6px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: 'key key remove' 'value flag remove';
+.dsh-mcp-rows {
+  display: flex; flex-direction: column; gap: 8px;
+  margin: 0; padding: 0; border: 0; min-width: 0;
 }
-.dsh-mcp-map-row > .dsh-mcp-row-key { grid-area: key; }
-.dsh-mcp-map-row > .dsh-mcp-row-value { grid-area: value; }
-.dsh-mcp-map-row > .dsh-mcp-row-flag { grid-area: flag; }
-.dsh-mcp-map-row > .dsh-mcp-row-remove { grid-area: remove; }
-.dsh-mcp-row-flag { display: inline-flex; align-items: center; gap: 4px; color: ${COLORS.secondary}; font-size: 12px; white-space: nowrap; }
+.dsh-mcp-rows > legend { padding: 0; margin-bottom: 4px; }
+.dsh-mcp-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+}
+.dsh-mcp-row-input { min-width: 0; width: 100%; }
+.dsh-mcp-row-key, .dsh-mcp-row-value { min-width: 0; width: 100%; }
+/* Key/value rows align with the official CustomServers single-line four-column layout. */
+.dsh-mcp-map-row {
+  display: grid; align-items: center; gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto auto;
+}
+.dsh-mcp-map-row[data-no-secret="true"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+}
+.dsh-mcp-row-flag { display: inline-flex; align-items: center; gap: 4px; color: ${COLORS.secondary}; font-size: 13px; white-space: nowrap; }
 .dsh-mcp-row-remove { flex: none; }
 .dsh-mcp-add-row {
   width: 100%; height: 32px; font-size: 13px; line-height: 20px;
   border: 1px dashed ${COLORS.borderL3}; border-radius: ${RADIUS};
 }
+.dsh-mcp-problems {
+  margin: 0; padding-left: 18px;
+  font-size: 13px; line-height: 18px; color: ${COLORS.danger};
+}
+.dsh-mcp-detail-footer {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding-top: 12px; border-top: 0.5px solid ${COLORS.borderL3};
+}
+.dsh-mcp-detail-footer-end {
+  display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  min-width: 0; margin-left: auto;
+}
+.dsh-mcp-probe-inline {
+  overflow: hidden; max-width: 240px;
+  font-size: 12px; line-height: 18px; color: ${COLORS.tertiary};
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.dsh-mcp-probe-inline[data-tone="error"] { color: ${COLORS.danger}; }
+.dsh-mcp-advanced {
+  border-top: 0.5px solid ${COLORS.borderL3}; padding-top: 10px;
+}
+.dsh-mcp-advanced summary {
+  display: flex; align-items: center; gap: 6px; cursor: pointer;
+  color: ${COLORS.secondary}; font-size: 13px; line-height: 18px; list-style: none;
+}
+.dsh-mcp-advanced summary::-webkit-details-marker { display: none; }
+.dsh-mcp-advanced summary::before {
+  content: ''; width: 0; height: 0; border-left: 4px solid currentColor; border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent; transition: transform 120ms ease;
+}
+.dsh-mcp-advanced[open] summary::before { transform: rotate(90deg); }
+.dsh-mcp-advanced-body { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 .dsh-mcp-danger {
   color: ${COLORS.danger};
   --dsh-button-outline-color: color-mix(in srgb, ${COLORS.danger} 30%, transparent);
@@ -249,6 +324,20 @@ export const PANEL_CSS = `
   .dsh-mcp-head-end { margin-left: 0; width: 100%; }
   .dsh-mcp-summary-total { margin-left: 0; }
   .dsh-mcp-source-row { flex-direction: column; gap: 2px; }
+}
+@media (max-width: 520px) {
+  .dsh-mcp-map-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'key key remove' 'value flag remove';
+  }
+  .dsh-mcp-map-row[data-no-secret="true"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'key remove' 'value remove';
+  }
+  .dsh-mcp-map-row > .dsh-mcp-row-key { grid-area: key; }
+  .dsh-mcp-map-row > .dsh-mcp-row-value { grid-area: value; }
+  .dsh-mcp-map-row > .dsh-mcp-row-flag { grid-area: flag; }
+  .dsh-mcp-map-row > .dsh-mcp-row-remove { grid-area: remove; }
 }
 `
 
