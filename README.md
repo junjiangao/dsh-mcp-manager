@@ -8,28 +8,19 @@ MCP control panel for DeepSeek Harness. The plugin adds a **Settings → MCP** s
 
 The panel shows the live status the official manager reports, embeds the official connector account for OAuth servers (connect, cancel, sign out, retry), aligns with the official Connectors tab UI and capabilities (importing MCP servers from Codex, Claude Code, Kimi Code, and ZCode, Bearer/OAuth authentication with DSH credentials, and local-command risk confirmations), and retains restart, probe, enable or disable a server, and per-agent individual MCP tool switches.
 
-Requires DSH `>=0.3.0-rc.3 <0.4.0` (declared as `engines.dsh`).
+Supports DSH 0.3.x starting with `0.3.0-rc.3` and 0.4.x starting with `0.4.0-alpha.1`. See `engines.dsh` in `package.json` for the exact range.
 
-## Install
+## Installation and updates
 
-```sh
-dsh plugin --profile web add github:junjiangao/dsh-mcp-manager
+In DSH **Plugins → Discover**, add the following market source, then find and install `@junjiangao/dsh-mcp-manager`.
+
+```text
+git+https://github.com/junjiangao/dsh-plugin-market.git
 ```
 
-The repository must exist under that name first; the registry identity and install spec were renamed from `junjiangao/dsh-web-mcp-manager`, so rename the GitHub repository before installing from the new spec. To pin a branch:
+The market pins each release to a full Git commit. Refresh the market and select **Update** when a newer version appears. For a branch, local directory or tarball install, back up your configuration, remove the old install and reinstall from the market.
 
-```sh
-dsh plugin --profile web add github:junjiangao/dsh-mcp-manager#main
-```
-
-Upgrading from the pre-rename package requires removing the old install first:
-
-```sh
-dsh plugin --profile web remove dsh-web-mcp-manager
-dsh plugin --profile web add github:junjiangao/dsh-mcp-manager
-```
-
-The plugin mounts as `@junjiangao/dsh-mcp-manager`; the Loader row id is `dsh-mcp-manager` (see `cordis.patch.yml`).
+Remove the legacy `dsh-web-mcp-manager` package before migrating. The Loader entry ID is `dsh-mcp-manager`.
 
 ## How it works
 

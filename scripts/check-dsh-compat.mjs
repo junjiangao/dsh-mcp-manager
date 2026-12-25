@@ -19,8 +19,8 @@
  *
  * Usage:
  *   node scripts/check-dsh-compat.mjs                 # installed dsh version
- *   node scripts/check-dsh-compat.mjs 0.2.1-alpha.1   # explicit runtime
- *   node scripts/check-dsh-compat.mjs 0.3.0           # expect a failure
+ *   node scripts/check-dsh-compat.mjs 0.4.0-alpha.1   # explicit runtime
+ *   node scripts/check-dsh-compat.mjs 0.5.0           # expect a failure
  */
 
 import { readFileSync } from 'node:fs'

@@ -8,28 +8,19 @@ DeepSeek Harness 的 MCP 控制面板。插件在**设置 → MCP** 增加一个
 
 页面显示官方管理器上报的实时状态，直接复用官方连接器账号组件，并与官方「连接器」页能力与 UI 对齐（支持从 Codex、Claude Code、Kimi Code、ZCode 一键导入 MCP 服务器、Bearer 令牌与 OAuth 认证、本地命令运行风险确认），同时保留重启、探测、启停服务、多级 `mcp.json` 管理以及按 agent 开关单个 MCP 工具。
 
-需要 DSH `>=0.3.0-rc.3 <0.4.0`（由 `engines.dsh` 声明）。
+支持 DSH 0.3 系列（从 `0.3.0-rc.3` 起）和 0.4 系列（从 `0.4.0-alpha.1` 起）。具体范围见 `package.json` 的 `engines.dsh`。
 
-## 安装
+## 安装与更新
 
-```sh
-dsh plugin --profile web add github:junjiangao/dsh-mcp-manager
+在 DSH 的「插件 → 发现」中添加以下市场源，搜索 `@junjiangao/dsh-mcp-manager` 并安装。
+
+```text
+git+https://github.com/junjiangao/dsh-plugin-market.git
 ```
 
-该仓库名需要先完成重命名：注册身份与安装 spec 已从 `junjiangao/dsh-web-mcp-manager` 改为 `junjiangao/dsh-mcp-manager`，在 GitHub 上重命名仓库后才能用新 spec 安装。需要固定分支时：
+市场安装会固定到完整 Git 提交。发布新版本后，刷新该市场并选择「更新」。如果当前安装来自分支、本地目录或压缩包，请先备份插件配置，再移除旧安装并从市场重新安装。
 
-```sh
-dsh plugin --profile web add github:junjiangao/dsh-mcp-manager#main
-```
-
-从改名前版本升级时，先移除旧安装：
-
-```sh
-dsh plugin --profile web remove dsh-web-mcp-manager
-dsh plugin --profile web add github:junjiangao/dsh-mcp-manager
-```
-
-插件以 `@junjiangao/dsh-mcp-manager` 挂载，Loader 条目 id 为 `dsh-mcp-manager`（见 `cordis.patch.yml`）。
+旧包 `dsh-web-mcp-manager` 需要先卸载。Loader 条目 ID 为 `dsh-mcp-manager`。
 
 ## 工作方式
 
