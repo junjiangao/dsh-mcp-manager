@@ -2,7 +2,7 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type { McpLocaleKey } from './locales.ts';
 import { McpSection } from './McpSection.tsx';
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface LocaleNamespaceMap {
         'settings.mcpManager': McpLocaleKey;
     }
